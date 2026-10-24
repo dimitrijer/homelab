@@ -26,4 +26,11 @@ self: super: {
   prometheus-ganeti-exporter = self.callPackage ../../ganeti/prometheus-exporter { };
 
   drbd-reactor = self.callPackage ../../drbd-reactor { };
+
+  # atticd with a configurable database pool (`database.max-connections`,
+  # default 32). Upstream hard-codes sqlx's default of 10, which concurrent
+  # pushes exhaust, failing lookups with HTTP 500.
+  attic-server-homelab = super.attic-server.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ../../attic/attic-server-max-connections.patch ];
+  });
 }

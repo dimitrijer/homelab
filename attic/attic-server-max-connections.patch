@@ -1,0 +1,54 @@
+diff -ru a/server/src/config.rs b/server/src/config.rs
+--- a/server/src/config.rs	2026-10-20 22:27:47.100157836 +0100
++++ b/server/src/config.rs	2026-10-20 22:27:47.126570703 +0100
+@@ -214,6 +214,15 @@
+     /// If enabled, a heartbeat query will be sent every minute.
+     #[serde(default = "default_db_heartbeat")]
+     pub heartbeat: bool,
++
++    /// Maximum number of connections in the database pool.
++    ///
++    /// Every NAR upload runs up to 10 chunk uploads concurrently, each of
++    /// which needs a connection, so the sqlx default of 10 is exhausted by a
++    /// single upload and other requests time out waiting for one.
++    #[serde(rename = "max-connections")]
++    #[serde(default = "default_db_max_connections")]
++    pub max_connections: u32,
+ }
+ 
+ /// File storage configuration.
+@@ -546,6 +555,10 @@
+     false
+ }
+ 
++fn default_db_max_connections() -> u32 {
++    32
++}
++
+ fn default_soft_delete_caches() -> bool {
+     false
+ }
+diff -ru a/server/src/lib.rs b/server/src/lib.rs
+--- a/server/src/lib.rs	2026-10-20 22:27:47.099195800 +0100
++++ b/server/src/lib.rs	2026-10-20 22:27:47.125872959 +0100
+@@ -38,7 +38,8 @@
+     http::{Uri, uri::Scheme},
+ };
+ use sea_orm::{
+-    ConnectionTrait, Database, DatabaseConnection, DatabaseConnectionType, query::Statement,
++    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseConnectionType,
++    query::Statement,
+ };
+ use tokio::net::TcpListener;
+ use tokio::sync::OnceCell;
+@@ -109,7 +110,9 @@
+     async fn database(&self) -> ServerResult<&DatabaseConnection> {
+         self.database
+             .get_or_try_init(|| async {
+-                let db = Database::connect(&self.config.database.url)
++                let mut options = ConnectOptions::new(self.config.database.url.clone());
++                options.max_connections(self.config.database.max_connections);
++                let db = Database::connect(options)
+                     .await
+                     .map_err(ServerError::database_error);
+                 if let Ok(db_conn) = &db
