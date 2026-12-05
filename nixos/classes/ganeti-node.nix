@@ -10,8 +10,11 @@ let
   # LVM thin pool in the Ganeti VG backing the LINSTOR (Piraeus) storage pool.
   # Created by provision-linstor-thinpool.service if missing; grow it online
   # with `lvextend -L +<n>G pool_gnt/linstor_thin` (LINSTOR picks it up).
+  # The size must fit the node with the least free space in pool_gnt (dalet,
+  # ~26G after the nix-builder instances were removed, 2026-12); grow it as
+  # Ganeti instances move to KubeVirt.
   linstorThinPool = "linstor_thin";
-  linstorThinPoolSize = "100G";
+  linstorThinPoolSize = "25G";
   # dalet runs ovn-northd and the OVN NB/SB databases.
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
