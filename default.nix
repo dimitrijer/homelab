@@ -28,6 +28,12 @@ in
 
   nginx = import ./nginx/default.nix { pkgs = pkgs.pkgsCross.aarch64-multiplatform; };
 
+  # The k3s auto-deploy manifests of ganeti-node, rendered, e.g. for
+  #   kubectl apply --dry-run=server -f result/
+  k8s-manifests = pkgs.linkFarm "k8s-manifests"
+    (pkgs.lib.mapAttrsToList (_: m: { name = m.target; path = m.source; })
+      netbuildClasses.ganeti-node.configuration.services.k3s.manifests);
+
   inherit mkDeployFarm;
   imageNames = builtins.attrNames netbuildClasses;
   all = mkDeployFarm (builtins.attrNames netbuildClasses);

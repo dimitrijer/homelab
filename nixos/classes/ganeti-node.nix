@@ -130,6 +130,8 @@ in
         # etcd on the NVMe rather than the HDD-backed /var.
         etcdVolume.volumeGroup = vgGaneti;
       };
+      # Add-ons (KubeVirt, CDI, ...), applied by k3s on every boot.
+      services.k3s.manifests = import ../../k8s { inherit pkgs; };
 
       virtualisation.ovn = {
         enable = true;
