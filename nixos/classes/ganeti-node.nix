@@ -130,8 +130,12 @@ in
         # etcd on the NVMe rather than the HDD-backed /var.
         etcdVolume.volumeGroup = vgGaneti;
       };
-      # Add-ons (KubeVirt, CDI, ...), applied by k3s on every boot.
-      services.k3s.manifests = import ../../k8s { inherit pkgs; };
+      # Add-ons (KubeVirt, CDI, Piraeus, ...), applied by k3s on every boot.
+      services.k3s.manifests = import ../../k8s {
+        inherit pkgs;
+        replicationAddresses = mapAttrs (_: node: node.secondaryAddress)
+          config.virtualisation.ganeti.nodes;
+      };
 
       virtualisation.ovn = {
         enable = true;
@@ -227,6 +231,13 @@ in
           "dm_crypt"
         ];
       };
+
+      # LINSTOR DRBD resources use ports from 7000 (LINSTOR's default
+      # TcpPortAutoRange is 7000-7999); 7788 and up are already open for
+      # Ganeti, whose own DRBD port pool is 11000-14999.
+      networking.firewall.allowedTCPPortRanges = [
+        { from = 7000; to = 7787; }
+      ];
 
       # Thin pool for LINSTOR in the Ganeti VG. Deliberately not part of the
       # disko layout: disko only formats with homelab.provision_disks=true

@@ -1,7 +1,16 @@
 # Kubernetes add-ons for the k3s cluster on the Ganeti nodes, in the shape
 # of services.k3s.manifests: { <name> = { source = <file>; } or
 # { content = <attrs>; }; }. k3s applies everything in its manifests
-# directory on startup, so every (netboot) boot re-applies these.
-{ pkgs }:
+# directory on startup, so every (netboot) boot re-applies these. Resources
+# applied before their CRDs exist are retried by k3s.
+{ pkgs
+  # Node name -> IP on the DRBD replication network.
+, replicationAddresses
+}:
 
 (import ./kubevirt.nix { inherit (pkgs) fetchurl; })
+// (import ./snapshot-controller.nix { inherit (pkgs) fetchurl runCommand; })
+// (import ./piraeus.nix {
+  inherit (pkgs) fetchurl lib writeText;
+  inherit replicationAddresses;
+})
