@@ -905,7 +905,9 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
 - Satellites use the host network; replication goes over `enp3s0`
   (10.1.97.0/24) through LINSTOR node interface `data` (registered by the
   `linstor-node-interfaces` Job) and `PrefNic=data`.
-- DRBD ports: LINSTOR 7000-7999, Ganeti 11000-14999.
+- DRBD ports: LINSTOR 7000-7999, Ganeti 11000-14999. Satellites listen on
+  3366/3367 in the host network (open in the firewall: the controller
+  connects to them from whichever node it runs on).
 - StorageClasses: `linstor-r2` (default; 2 replicas + diskless tie-breaker)
   and `linstor-vm` (adds `allow-two-primaries`; use with RWX `Block` PVCs
   so KubeVirt VMs can live-migrate). `linstor-snapshots` VolumeSnapshotClass.

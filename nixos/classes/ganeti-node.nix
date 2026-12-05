@@ -244,7 +244,10 @@ in
       # LINSTOR DRBD resources use ports from 7000 (LINSTOR's default
       # TcpPortAutoRange is 7000-7999); 7788 and up are already open for
       # Ganeti, whose own DRBD port pool is 11000-14999.
+      # LINSTOR satellites run in the host network: the controller (on any
+      # node) connects to them on 3366 (plain) / 3367 (SSL).
       networking.firewall.allowedTCPPortRanges = [
+        { from = 3366; to = 3367; }
         { from = 7000; to = 7787; }
       ];
 
