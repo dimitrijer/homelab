@@ -176,6 +176,10 @@ rec {
     # - OVN network mode
     ./ganeti-3.1-drbd-compat.patch
     ./ganeti-3.1-ovn.patch
+    # - take the DRBD version from the "core:" release that a DRBD 9 module
+    #   serving the 8.4 netlink family (CONFIG_DRBD_NL_DRBD1) reports next
+    #   to "version: 8.4.11", so the DRBD 9 command generator is still used
+    ./ganeti-4.0-drbd-core-version.patch
   ];
 
   preConfigure = ''

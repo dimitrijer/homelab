@@ -1,0 +1,115 @@
+diff --git a/Makefile.am b/Makefile.am
+index cfb2a72..cf73238 100644
+--- a/Makefile.am
++++ b/Makefile.am
+@@ -1932,6 +1932,7 @@ TEST_FILES = \
+ 	test/data/proc_drbd84_emptyfirst.txt \
+ 	test/data/proc_drbd84_sync.txt \
+ 	test/data/proc_drbd93.txt \
++	test/data/proc_drbd93_nl84.txt \
+ 	test/data/proc_meminfo.txt \
+ 	test/data/proc_cpuinfo.txt \
+ 	test/data/qa-minimal-nodes-instances-only.json \
+diff --git a/lib/storage/drbd_info.py b/lib/storage/drbd_info.py
+index 516eed9..f2ba121 100644
+--- a/lib/storage/drbd_info.py
++++ b/lib/storage/drbd_info.py
+@@ -169,6 +169,12 @@ class DRBD8Info(object):
+   _VERSION_RE = re.compile(r"^version: (\d+)\.(\d+)\.(\d+)"
+                            r"(?:([.-])((?:rc\.)?\d+))?"
+                            r" \(api:(\d+)/proto:(\d+)(?:-(\d+))?\)")
++  # A DRBD 9 module serving the 8.4 ("drbd" v1) netlink family (built with
++  # CONFIG_DRBD_NL_DRBD1) reports 8.4 in the version line and names its real
++  # release separately, e.g.
++  #   version: 8.4.11 (api:1/proto:118-125) (compat 8.4) core: 9.3.5
++  _CORE_VERSION_RE = re.compile(r" core: (\d+)\.(\d+)\.(\d+)"
++                                r"(?:([.-])((?:rc\.)?\d+))?\b")
+   _VALID_LINE_RE = re.compile("^ *([0-9]+): cs:([^ ]+).*$")
+ 
+   def __init__(self, lines):
+@@ -243,6 +249,21 @@ class DRBD8Info(object):
+     if values[7] is not None:
+       retval["proto2"] = values[7]
+ 
++    # The module's own release decides which userland syntax and "drbdsetup
++    # show" format apply (DRBD 9, with 8.4 compatibility), not the 8.4
++    # netlink dialect it also serves.
++    core = self._CORE_VERSION_RE.search(first_line)
++    if core:
++      core_values = core.groups()
++      retval["k_major"] = int(core_values[0])
++      retval["k_minor"] = int(core_values[1])
++      retval["k_point"] = int(core_values[2])
++      retval.pop("k_fix_separator", None)
++      retval.pop("k_fix", None)
++      if (core_values[3] is not None) and (core_values[4] is not None):
++        retval["k_fix_separator"] = core_values[3]
++        retval["k_fix"] = core_values[4]
++
+     return retval
+ 
+   def _JoinLinesPerMinor(self, lines):
+diff --git a/test/data/proc_drbd93_nl84.txt b/test/data/proc_drbd93_nl84.txt
+new file mode 100644
+index 0000000..c2a89a1
+--- /dev/null
++++ b/test/data/proc_drbd93_nl84.txt
+@@ -0,0 +1,4 @@
++version: 8.4.11 (api:1/proto:118-125) (compat 8.4) core: 9.3.5
++GIT-hash: a08b0973a66c4dd567dca2eac0e1bacbf1dfcbbe build by @localhost, 2026-12-05 23:28:02
++ 0: cs:StandAlone ro:Secondary/Unknown ds:UpToDate/DUnknown C r-----
++    ns:0 nr:0 dw:0 dr:0 al:0 bm:0 lo:0 pe:0 ua:0 ap:0 ep:0 wo:f oos:0
+diff --git a/test/py/legacy/ganeti.storage.drbd_unittest.py b/test/py/legacy/ganeti.storage.drbd_unittest.py
+index dc04d78..09e2e4d 100755
+--- a/test/py/legacy/ganeti.storage.drbd_unittest.py
++++ b/test/py/legacy/ganeti.storage.drbd_unittest.py
+@@ -126,6 +126,24 @@ class TestDRBD8(testutils.GanetiTestCase):
+       "proto2": "124",
+     })
+ 
++  def testGetVersionCoreRelease(self):
++    """Test a DRBD 9 kernel that serves the 8.4 netlink family"""
++    info = drbd.DRBD8Info.CreateFromLines(
++      ["version: 8.4.11 (api:1/proto:118-125) (compat 8.4) core: 9.3.5"])
++    self.assertEqual(info.GetVersion(), {
++      "k_major": 9,
++      "k_minor": 3,
++      "k_point": 5,
++      "api": 1,
++      "proto": 118,
++      "proto2": "125",
++    })
++    info = drbd.DRBD8Info.CreateFromLines(
++      ["version: 8.4.11 (api:1/proto:118-125) (compat 8.4) core: 9.3.6-rc.1"])
++    self.assertEqual(info.GetVersion()["k_fix"], "rc.1")
++    self.assertEqual(info.GetVersionString(),
++                     "9.3.6-rc.1 (api:1/proto:118-125)")
++
+ 
+ class TestDRBD8Runner(testutils.GanetiTestCase):
+   """Testing case for drbd.DRBD8Dev"""
+@@ -512,6 +530,9 @@ class TestDRBD8Construction(testutils.GanetiTestCase):
+     self.proc93_info = \
+       drbd_info.DRBD8Info.CreateFromFile(
+         filename=testutils.TestDataFilename("proc_drbd93.txt"))
++    self.proc93_nl84_info = \
++      drbd_info.DRBD8Info.CreateFromFile(
++        filename=testutils.TestDataFilename("proc_drbd93_nl84.txt"))
+ 
+     self.test_unique_id = ("hosta.com", 123, "host2.com", 123, 0,
+                            serializer.Private("secret"))
+@@ -560,6 +581,14 @@ class TestDRBD8Construction(testutils.GanetiTestCase):
+     self.assertEqual(inst._cmd_gen.SYNC_PARAMS_PHASE,
+                      drbd_cmdgen.SYNC_PARAMS_POST_CONN)
+ 
++  @testutils.patch_object(drbd.DRBD8, "GetProcInfo")
++  def testConstructionWith93Nl84Data(self, mock_create_from_file):
++    mock_create_from_file.return_value = self.proc93_nl84_info
++
++    inst = drbd.DRBD8Dev(self.test_unique_id, [], 123, {}, self.test_dyn_params)
++    self.assertEqual(inst._show_info_cls, drbd_info.DRBD9ShowInfo)
++    self.assertTrue(isinstance(inst._cmd_gen, drbd_cmdgen.DRBD9CmdGenerator))
++
+ 
+ class TestDRBD84CmdGenerator(testutils.GanetiTestCase):
+   """Tests 8.4 command generation that the DRBD 9 support relies on"""
