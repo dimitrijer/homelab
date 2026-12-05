@@ -15,7 +15,6 @@ let
   # Ganeti instances move to KubeVirt.
   linstorThinPool = "linstor_thin";
   linstorThinPoolSize = "25G";
-  # dalet runs ovn-northd and the OVN NB/SB databases.
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
   # `passwordHash` is the HA1 digest stored in the RAPI users file (written as
@@ -40,7 +39,6 @@ in
     ../modules/provisioning/disks.nix
     ../modules/cluster-config.nix
     ../modules/ganeti.nix
-    ../modules/ovn.nix
     ../modules/prometheus-ganeti-exporter.nix
     ../modules/drbd-reactor.nix
     ../modules/k3s-cluster.nix
@@ -137,13 +135,6 @@ in
         replicationAddresses = mapAttrs (_: node: node.secondaryAddress)
           config.virtualisation.ganeti.nodes;
       };
-
-      virtualisation.ovn = {
-        enable = true;
-        openFirewall = true;
-      };
-
-      systemd.services.ovn-northd.unitConfig.ConditionHost = "dalet";
 
       # DRBD resource/connection/disk states and statistics for Prometheus.
       services.drbd-reactor = {

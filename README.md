@@ -7,8 +7,6 @@ I use [Ganeti](https://ganeti.org/) for cluster management and KVM via qemu to
 run virtual machines on top of it. There are four nodes in my cluster, each one
 running on Dell Optiplex Micro 7040.
 
-I also run [OVN](https://www.ovn.org/en/) to play with networking on some VMs.
-
 These nodes boot NixOS images over network. I build and deploy these images
 using files in this repo.
 
@@ -38,7 +36,7 @@ using files in this repo.
 - `nixos/default.nix` contains NixOS image definitions that I call _classes_.
   Each class represents a different image. Right now there are:
   - `ganeti-node` that nodes in the cluster boot from; this is the only image
-    that physical boxes use. Besides Ganeti it runs OVN and k3s (KubeVirt,
+    that physical boxes use. Besides Ganeti it runs k3s (KubeVirt,
     Piraeus).
   - `navidrome`
   - `calibre-web` for [Calibre web server](https://github.com/janeczku/calibre-web)

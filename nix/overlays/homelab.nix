@@ -2,10 +2,7 @@
 # `import ./nix { }` is the single package set shared by the standalone
 # `nix-build -A ganeti` style targets and the NixOS images.
 self: super: {
-  ovn = self.callPackage ../../ovn { };
-
   ganeti = self.callPackage ../../ganeti {
-    openvswitch = self.ovn;
     drbd = self.drbd-utils-9;
     # Ganeti's Haskell library dependencies. Keep this on the default compiler:
     # Hydra only caches Haskell libraries for `haskellPackages`, any other GHC

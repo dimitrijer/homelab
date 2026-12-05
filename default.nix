@@ -19,7 +19,6 @@ let
 in
 {
   inherit (pkgs)
-    ovn
     ganeti
     ganeti-os-pxe
     drbd-reactor

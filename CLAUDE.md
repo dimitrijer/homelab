@@ -19,7 +19,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Ganeti 3.x**: Cluster management and VM orchestration
 - **KVM/QEMU**: Virtualization
 - **DRBD 9.x**: Distributed replicated block device
-- **OVN**: Open Virtual Network for SDN
+- **Open vSwitch**: `br0`, the bridge VM NICs attach to (stock nixpkgs OVS)
 - **k3s / KubeVirt / Piraeus**: Kubernetes, VMs on Kubernetes, and
   DRBD-replicated volumes managed by LINSTOR
 - **disko**: Declarative disk partitioning
@@ -65,9 +65,6 @@ nix-build -A ganeti
 
 # Build all deploy scripts at once (./result/<image>/bin/deploy)
 nix-build -A all -o result
-
-# Build OVN package
-nix-build -A ovn
 
 # Build nginx container for router
 nix-build -A nginx
@@ -117,7 +114,8 @@ Tests run during build via `checkPhase`:
 - **Secondary Interface** (`enp3s0`): DRBD replication 10.1.97.0/24
   - Node IPs: .2, .3, .4, .5 (same hostname mapping)
 
-VMs use Ganeti-managed networking (OVN or bridged).
+VMs use Ganeti-managed networking: OVS on `br0`, usually with a VLAN tag
+(`lan98`, `lan99`).
 
 Serial console on all physical nodes: `ttyS1` at 19200 baud (Serial over LAN).
 
@@ -139,8 +137,8 @@ Serial console on all physical nodes: `ttyS1` at 19200 baud (Serial over LAN).
 1. **Entry Point** (`default.nix`):
    - Imports `nix/` once; that single `pkgs` already contains every custom
      package (via `nix/overlays/homelab.nix`)
-   - Exposes `ganeti`, `ovn`, `ganeti-os-pxe`, `prometheus-ganeti-exporter`
-     for standalone builds
+   - Exposes `ganeti`, `ganeti-os-pxe`, `drbd-reactor`,
+     `prometheus-ganeti-exporter` for standalone builds
    - Calls `nixos/default.nix` and merges the image classes into the result
    - `all` / `mkDeployFarm names` build a `linkFarm` of deploy scripts
 
@@ -216,7 +214,7 @@ self: super: {
 │       ├── qemu.nix           # qemu-minimal (feature-trimmed QEMU)
 │       ├── ovmf.nix           # OVMF-nosmm (Secure Boot UEFI firmware, no SMM)
 │       ├── drbd.nix           # drbd-kernel-module, drbd-utils-9 (DRBD 9.x)
-│       └── homelab.nix        # ganeti, ovn, drbd-reactor, ... in pkgs
+│       └── homelab.nix        # ganeti, drbd-reactor, ... in pkgs
 ├── nginx/
 │   └── default.nix            # nginx container for MikroTik router
 ├── nixos/
@@ -239,7 +237,6 @@ self: super: {
 │   │   ├── common-vm.nix     # Base configuration for VMs
 │   │   ├── netboot-nixpkgs-systemd.nix  # stage-1 squashfs store fetch/mount
 │   │   ├── ganeti.nix        # Ganeti cluster module
-│   │   ├── ovn.nix           # OVN networking module
 │   │   ├── drbd-reactor.nix  # drbd-reactor (DRBD Prometheus exporter)
 │   │   ├── cluster-config.nix# per-node values from hostname (/etc/default/cluster)
 │   │   ├── k3s-cluster.nix   # k3s on the Ganeti nodes (role picked at boot)
@@ -257,13 +254,11 @@ self: super: {
 │   └── attic-server-max-connections.patch  # configurable DB pool (attic-server-homelab)
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
-├── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
-│   ├── default.nix            # merges the files below
-│   ├── kubevirt.nix           # KubeVirt + CDI
-│   ├── snapshot-controller.nix# CSI snapshot CRDs + controller
-│   └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
-└── ovn/
-    └── default.nix            # OVN package, bundling the OVS it is built against
+└── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
+    ├── default.nix            # merges the files below
+    ├── kubevirt.nix           # KubeVirt + CDI
+    ├── snapshot-controller.nix# CSI snapshot CRDs + controller
+    └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
 ```
 
 ## Critical Dependencies and Constraints
@@ -297,19 +292,20 @@ Ganeti has 14 patches in `ganeti/default.nix`:
 
 **Feature patches**:
 - **`ganeti-3.1-drbd-compat.patch`**: DRBD 9.x compatibility via the kernel's drbd8 compat mode (CRITICAL)
-- **`ganeti-3.1-ovn.patch`**: OVN networking support (CRITICAL)
+- **`ganeti-3.1-ovn.patch`**: OVN NIC mode. Kept although the nodes no longer
+  run OVN: it only calls `ovn-nbctl` for instances with OVN NICs
 
 When updating Ganeti version:
 1. Check if patches still apply cleanly
-2. Test DRBD and OVN functionality specifically
+2. Test DRBD and Open vSwitch NICs specifically
 3. Re-run full test suite
 
 ### Dependency Chain
 
 ```
-ganeti <- {ovn, drbd-utils-9, qemu-utils (stock), haskellPackages libs (stock, cached),
+ganeti <- {openvswitch (stock), drbd-utils-9, qemu-utils (stock),
+           haskellPackages libs (stock, cached),
            pandoc / cabal-install / hscolour (stock, top-level)}
-  ovn <- OVS submodule (built together, must stay in sync)
   drbd-utils-9 <- LINBIT drbd-utils git; drbd-kernel-module <- LINBIT drbd git
 ganeti-node image <- {ganeti, qemu-minimal, OVMF-nosmm, drbd-*, drbd-reactor}
 ```
@@ -318,8 +314,8 @@ Ganeti deliberately does **not** depend on `qemu-minimal` or `OVMF-nosmm`:
 the compiled-in default `kvm_path` is `/run/current-system/sw/bin/qemu-kvm`
 and the firmware is exposed at `/etc/ganeti/ovmf/` (both provided by the
 Ganeti NixOS module via `qemuPackage` / `ovmfPackage`), so changing either
-does not rebuild Ganeti. `ovn` and `drbd-utils-9` are still build inputs (PATH
-of the wrapped daemons), so bumping them does rebuild Ganeti.
+does not rebuild Ganeti. `openvswitch` and `drbd-utils-9` are still build
+inputs (PATH of the wrapped daemons), so bumping them does rebuild Ganeti.
 
 ### LVM and DRBD Interaction
 
@@ -385,7 +381,7 @@ When updating nixpkgs:
 ## Build Speed and Binary Cache Hygiene
 
 Rebuilding `ganeti-node` after a nixpkgs bump should only compile what is
-genuinely custom: ganeti (+ its tests), ovn+ovs, qemu-minimal, OVMF-nosmm, the
+genuinely custom: ganeti (+ its tests), qemu-minimal, OVMF-nosmm, the
 drbd module + utils, drbd-reactor, and the per-image
 kernel-modules/initrd/squashfs steps. Everything else must come from
 cache.nixos.org. Measure with:
@@ -409,7 +405,7 @@ Rules that keep it that way:
 3. **Unfree packages are never cached**: prefer an upstream release binary
    over building from source (as was done for Nomad while it was in use).
 4. Keep Ganeti's build inputs minimal; a QEMU/OVMF change must not rebuild it.
-5. Host `nix.conf`: `cores = 0` so that a single big build (ganeti, qemu, ovn,
+5. Host `nix.conf`: `cores = 0` so that a single big build (ganeti, qemu,
    OVMF) can use all CPUs; `max-jobs = 4` is a reasonable ceiling for 16 GB RAM.
 6. **A build that "hangs" is usually a package missing from cache.nixos.org**
    (Hydra failed it for this pin), being built locally with a huge test
@@ -829,32 +825,18 @@ nix-build --option substitute false
 - Check network connectivity before key download
 - Verify service ordering: keys before sshd
 
-## OVN Networking
+## Open vSwitch
 
-OVN (Open Virtual Network) provides SDN capabilities for VMs:
+`br0` is an Open vSwitch bridge holding the uplink `enp0s31f6`; Ganeti
+instance NICs are OVS ports on it (`mode=openvswitch,link=br0`, usually with
+a VLAN tag). OVS is the stock nixpkgs `openvswitch` through the nixpkgs
+`virtualisation.vswitch` module (enabled by the Ganeti module).
 
-- **Package**: Custom derivation in `ovn/default.nix` includes both OVN and OVS
-- **Module**: `nixos/modules/ovn.nix` configures OVN services
-- **Northd**: Runs only on `dalet` (controlled by systemd `ConditionHost=dalet`)
-- **Integration**: Ganeti patched to support OVN via `ganeti-3.1-ovn.patch`
-
-All physical nodes run:
-- `ovn-controller.service`: Local OVN agent
-- `ovs-vswitchd.service`: OVS datapath
-- `ovsdb-server.service`: OVS database
-
-Only `dalet` runs:
-- `ovn-northd.service`: Central control plane
-
-Configuration in `nixos/classes/ganeti-node.nix`:
-
-```nix
-virtualisation.ovn = {
-  enable = true;
-  openFirewall = true;
-};
-systemd.services.ovn-northd.unitConfig.ConditionHost = "dalet";
-```
+The nodes used to run OVN (northd on dalet, ovn-controller everywhere) with
+ovn-bgp-agent and FRR advertising OVN networks to the router. All of that is
+gone; only Ganeti's OVN patch remains. Leftovers in the running cluster: the
+`ovn`, `ovn-provider` and `ovn-provider-vlan95` Ganeti networks, the cluster
+hvparam `ovn_nb_connection`, and `br-int` in the OVS database.
 
 ## Kubernetes (k3s), KubeVirt and Piraeus
 
@@ -955,7 +937,7 @@ lines of patches)
 
 **Complexity Distribution**:
 - Simple: Service classes (navidrome, calibre-web) - ~40 lines each
-- Medium: Modules (provisioning, ovn, k3s-cluster, netboot) - ~100-300 lines
+- Medium: Modules (provisioning, k3s-cluster, netboot) - ~100-300 lines
 - Complex: ganeti.nix module, ganeti-node.nix, ganeti/default.nix - ~300-600 lines
 
 **Key Patterns**:
@@ -968,6 +950,5 @@ lines of patches)
 
 - **Ganeti Documentation**: https://docs.ganeti.org/
 - **DRBD Documentation**: https://linbit.com/drbd-user-guide/
-- **OVN Documentation**: https://www.ovn.org/en/
 - **Disko Documentation**: https://github.com/nix-community/disko
 - **Niv Documentation**: https://github.com/nmattia/niv
