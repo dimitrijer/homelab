@@ -221,6 +221,13 @@ in
           networkConfig = {
             DHCP = "yes";
             KeepConfiguration = "no";
+            # The ~domain below makes br0 a routing-only DNS link, which
+            # resolved does not use as the default route: everything outside
+            # the domain went to resolved's compiled-in fallbacks (1.1.1.1,
+            # ...), and /run/systemd/resolve/resolv.conf listed no nameserver
+            # at all (k3s hands that file to CoreDNS). Use br0's DHCP DNS
+            # server (the router) for all names.
+            DNSDefaultRoute = true;
           };
           # Make systemd-networkd-wait-online block until br0 has a routable
           # IPv4 (i.e. DHCPv4 completed and default route installed).

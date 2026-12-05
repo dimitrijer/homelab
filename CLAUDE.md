@@ -877,6 +877,10 @@ generator; resource names, minors and ports do not overlap).
   (`provision-k3s-etcd-volume.service`), not the HDD.
 - flannel VXLAN over `br0` (UDP 8472); traefik, servicelb and local-storage
   are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only).
+- CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
+  lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
+  with just the `~homelab.tel` routing domain the file has no nameserver and
+  CoreDNS crash-loops with "no valid upstream addresses found".
 
 **Add-ons** (`k8s/`): k3s applies every file in its manifests directory on
 startup, so the manifests are re-applied on every boot. Upstream YAML is
