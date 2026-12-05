@@ -26,7 +26,19 @@ in
       ${oldAttrs.preConfigure or ""}
       echo -e 'GIT-hash: ${kernelRev}' > ./drbd/.drbd_git_revision
     '';
-    makeFlags = oldAttrs.makeFlags ++ [ "CONFIG_DRBD_COMPAT_84=y" ];
+    # Ganeti drives DRBD with 8.4 command lines (DRBD9CmdGenerator), which
+    # drbdsetup hands to drbdsetup-84; that needs the kernel to serve the
+    # 8.4 ("drbd" v1) netlink family. Since 9.3.5 CONFIG_DRBD_COMPAT_84 only
+    # covers 8.4 metadata and /proc/drbd; the netlink family is the separate
+    # CONFIG_DRBD_NL_DRBD1 (implies COMPAT_84, needs kernel >= 6.13). Without
+    # it Ganeti fails with "this is drbd-8.4 command line syntax, but the
+    # DRBD kernel module does not serve the drbd-8.4 netlink family".
+    # DRBD 9 tooling (drbd-utils >= 9.36, incl. the LINSTOR satellite's)
+    # then talks to the module over the "drbd2" family instead.
+    makeFlags = oldAttrs.makeFlags ++ [
+      "CONFIG_DRBD_COMPAT_84=y"
+      "CONFIG_DRBD_NL_DRBD1=y"
+    ];
     # nixpkgs marks drbd broken on kernel 6.18.x, but LINBIT supports that
     # kernel (the compat system targets the newest upstream kernel), so clear
     # the flag.

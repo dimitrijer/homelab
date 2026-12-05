@@ -507,6 +507,15 @@ Changes require rebuilding and deploying ganeti-node image, then rebooting all p
    `linuxPackages`: xen's block scripts substitute `drbdadm`, so overriding
    `drbd` rebuilds xen, libvirt and libvirt-python.
 
+   Keep both `CONFIG_DRBD_COMPAT_84=y` (8.4 metadata, `/proc/drbd`) and
+   `CONFIG_DRBD_NL_DRBD1=y` (the 8.4 netlink family; separate since 9.3.5)
+   in the module's `makeFlags`. Ganeti issues 8.4 command lines; without
+   the 8.4 family every DRBD instance fails to start with "this is drbd-8.4
+   command line syntax, but the DRBD kernel module does not serve the
+   drbd-8.4 netlink family". DRBD 9 tooling (host drbd-utils, drbd-reactor,
+   the LINSTOR satellite) then uses the `drbd2` family, so its drbd-utils
+   must be >= 9.36 (check the piraeus-server image when bumping Piraeus).
+
 2. If Ganeti needs changes, update `ganeti/ganeti-3.1-drbd-compat.patch`
 
 3. Rebuild Ganeti to verify compatibility:
