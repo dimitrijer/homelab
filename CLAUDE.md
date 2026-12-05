@@ -352,6 +352,13 @@ Current pinned dependencies (`nix/sources.json`):
 - **disko**: Disk partitioning (nix-community)
 - **agenix**: Custom fork `dimitrijer/agenix-as-oneshot-service` for oneshot secret provisioning
 
+`OVMF-nosmm` is built without `msVarsTemplate` (no `OVMF_VARS.ms.fd` with
+Microsoft's keys pre-enrolled): on edk2 202611 that step hangs forever when
+SMM is not required. To try it again after a nixpkgs bump, re-enable it in
+`nix/overlays/ovmf.nix`. If the build sits in `edk2-vars-generator.py`, with
+a `qemu-system-x86_64 -machine q35,accel=tcg` process at 100% CPU for more
+than a few minutes, it is still broken.
+
 When updating nixpkgs:
 1. Build Ganeti (`nix-build -A ganeti`): its test suite always runs, so this
    catches Python/Haskell incompatibilities as well as patches that no longer
