@@ -95,7 +95,7 @@ let
       test-framework-quickcheck2
     ]);
 
-  ganetiRev = "8de3ea4afecf8da37e34d53cdd1046b1fa9a19d1";
+  ganetiRev = "d71f5f68f39636f673494f1afc69752ed33b3f5d";
 
   # Programs the Ganeti daemons, CLI and tools invoke at runtime. They are also
   # build inputs because ./configure looks some of them up (ip, socat, qemu-img)
@@ -122,11 +122,11 @@ in
 stdenv.mkDerivation
 rec {
   pname = "ganeti";
-  version = "unstable-2026-09-25";
+  version = "unstable-2026-11-26";
   src = fetchgit {
     url = "https://github.com/ganeti/ganeti.git";
     rev = ganetiRev;
-    hash = "sha256-w0yDv0CYlRHr2i3nD6nHs++Ab7jEpnTTptdTOJawUIE=";
+    hash = "sha256-LhJ1mAnO8qGSJ9ldsgScPDpNzC69q7ZVDMt/y0D2238=";
   };
 
   nativeBuildInputs = [
@@ -190,6 +190,14 @@ rec {
 
     substituteInPlace ./Makefile.am \
       --replace "pytest-3" "pytest"
+
+    # nixpkgs ships QuickCheck 2.16 and parallel 3.3, just past upstream's
+    # upper bounds; both are API-compatible for Ganeti's use.
+    substituteInPlace ./ganeti.cabal \
+      --replace-fail "QuickCheck                    >= 2.8        && < 2.16" \
+                     "QuickCheck                    >= 2.8        && < 2.17" \
+      --replace-fail "parallel                      >= 3.2.0.2    && < 3.3" \
+                     "parallel                      >= 3.2.0.2    && < 3.4"
   '';
 
   configureFlags = [

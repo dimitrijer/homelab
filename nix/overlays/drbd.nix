@@ -1,18 +1,20 @@
 # DRBD 9.x kernel module and matching drbd-utils.
 self: super:
 let
-  kernelRev = "007df0ec43a02d8e025f5fc87519b46bb720e7c1";
-  utilsRev = "e06af0ef747cf8e1745c27c1ef29bdcf3b9debef";
+  kernelRev = "a08b0973a66c4dd567dca2eac0e1bacbf1dfcbbe";
+  utilsRev = "1492091039bc59bc6d9782f3019c574e1a04d8e1";
 in
 {
   # Kernel module, built for whatever kernel package set the image uses:
   #   boot.extraModulePackages = [ (pkgs.drbd-kernel-module config.boot.kernelPackages) ];
   drbd-kernel-module = kernelPackages: kernelPackages.drbd.overrideAttrs (oldAttrs: {
-    version = "9.3.4-unstable-2026-09-24";
+    version = "9.3.5-unstable-2026-12-04";
     src = super.fetchgit {
       url = "https://github.com/LINBIT/drbd.git";
       rev = kernelRev;
-      hash = "sha256-s9vSD5Wb/mkoHCrWqXJ+ivWbtdWMtq2KOGagDAWPb8Q=";
+      hash = "sha256-ER/soIYokZR2JnkZf2B+KLkYS9WJ0ggiUxpbipyE82U=";
+      # drbd/drbd-headers (shared netlink/compat headers) is a submodule.
+      fetchSubmodules = true;
     };
     patches = (oldAttrs.patches or [ ]) ++ [
       # In drbd8 compat mode, forget the address-derived node id when
@@ -33,11 +35,11 @@ in
 
   # Userland (drbdadm, drbdsetup, drbdmeta).
   drbd-utils-9 = super.drbd.overrideAttrs (oldAttrs: {
-    version = "9.35.0-rc.1";
+    version = "9.36.0";
     src = super.fetchgit {
       url = "https://github.com/LINBIT/drbd-utils.git";
       rev = utilsRev;
-      hash = "sha256-WzncRCcBbKsJL9JO9rDt5VLW/c9fmxacVgbJgHjMHWw=";
+      hash = "sha256-9H2nSbjkPxHbqF2TcxNpyIF99PExKXgs0sLIYTZEjvE=";
       fetchSubmodules = true;
     };
     nativeBuildInputs = oldAttrs.nativeBuildInputs ++ (with super; [ autoconf automake git ]);
