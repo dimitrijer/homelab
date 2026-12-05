@@ -247,6 +247,8 @@ self: super: {
 │   └── secrets/
 │       ├── secrets.nix       # Agenix secrets configuration
 │       └── rekey.sh          # Re-encrypt secrets for all host keys
+├── attic/
+│   └── attic-server-max-connections.patch  # configurable DB pool (attic-server-homelab)
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 ├── openstack/                  # OpenStack python libs missing from nixpkgs
@@ -612,7 +614,15 @@ gnt-instance modify -B minmem=2g,maxmem=2g <instance>
 ## Nix Binary Cache and Remote Builders
 
 - **`nix-cache`** (one VM): Attic at `https://nix-cache.homelab.tel`, cache
-  name `homelab`. SQLite + chunk storage in `/var/lib/atticd` on the var LV.
+  name `homelab`. Metadata (including the cache's signing keypair) in a
+  local PostgreSQL (`atticd` database), chunk storage in `/var/lib/atticd`,
+  both on the var LV. Upstream atticd hard-codes a 10-connection DB pool;
+  concurrent pushes (each NAR runs up to 10 chunk writes at once) exhaust
+  it and lookups fail with HTTP 500 after 30s; `pkgs.attic-server-homelab` patches in
+  `database.max-connections` (set to 32). Workstation hooks also serialise
+  their pushes (`flock`, `attic push --jobs 2`). PostgreSQL runs with
+  `synchronous_commit = off`: attic commits every statement separately, and
+  with synchronous fsyncs on DRBD the pool queued on WAL flushes.
   Attic skips paths already on cache.nixos.org, so it only stores custom
   builds; paths not pulled for 3 months are GC'd. The JWT signing secret is
   `nixos/secrets/atticd-env.age` (`ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=...`).
@@ -625,10 +635,6 @@ gnt-instance modify -B minmem=2g,maxmem=2g <instance>
   `post-build-hook` pushes them.
 - Client keys (`clientKeys`) and the cache public key (`cachePublicKey`) are
   set at the top of `nixos/classes/nix-builder.nix`.
-- Non-NixOS workstations: `sudo ./setup-nix-cache-client.sh [TOKEN_FILE]`
-  adds the cache as a substituter and, given a push token, installs a
-  `post-build-hook` that pushes builds (minus squashfs/initrd/netbuild/system
-  toplevels) to the cache. Idempotent.
 
 ## Secrets Management
 

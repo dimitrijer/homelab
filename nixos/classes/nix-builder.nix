@@ -5,7 +5,7 @@ let
   # On the var LV, not tmpfs. Nix rejects a build-dir with any world-writable
   # (or symlinked) ancestor, which rules out /var/tmp and /tmp.
   buildDir = "/var/lib/nix-build";
-  cachePublicKey = "homelab:K6YXD2QHUbgKijhBl7jebtNadNqd9ZhN5qi6qt7Im80=";
+  cachePublicKey = "homelab:2sBTnurD3g2x0Nld3244bb9lnIi8A/hfmGrO+2U3Pmo=";
   # Keys the workstations' nix-daemon (i.e. root) uses to reach the builders,
   # see `nix.buildMachines.*.sshKey` on the client. Must have no passphrase.
   clientKeys = [
@@ -52,6 +52,12 @@ in
     # copied back to the client (and from there pushed to nix-cache).
     min-free = 3 * 1024 * 1024 * 1024;
     max-free = 8 * 1024 * 1024 * 1024;
+    # Same as the workstations (setup-nix-cache-client.sh): an unreachable or
+    # failing nix-cache makes Nix skip it instead of failing the build.
+    fallback = true;
+    connect-timeout = 1;
+    download-attempts = 2;
+    narinfo-cache-negative-ttl = 300;
   } // lib.optionalAttrs (cachePublicKey != "") {
     extra-substituters = [ "https://nix-cache.homelab.tel/homelab" ];
     extra-trusted-public-keys = [ cachePublicKey ];

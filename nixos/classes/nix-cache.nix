@@ -22,6 +22,12 @@ in
     enable = true;
     ensureDatabases = [ "atticd" ];
     ensureUsers = [{ name = "atticd"; ensureDBOwnership = true; }];
+    # attic commits every statement on its own (~4 per 64 KiB chunk), and on
+    # DRBD each commit's fsync waits for the peer's disk too. Under a push the
+    # whole pool queues on WAL flushes and lookups time out. Without the
+    # synchronous flush a crash can lose the last fraction of a second of
+    # commits (never corrupts), which for a cache only means re-uploading.
+    settings.synchronous_commit = "off";
   };
 
   # Attic binary cache. Chunk storage lives under /var/lib/atticd (the
