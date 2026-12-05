@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Infrastructure**:
 - 4-node Ganeti cluster (aleph, bet, gimel, dalet)
+- k3s Kubernetes on the same 4 nodes, with KubeVirt and Piraeus (LINSTOR)
 - Hardware: Dell Optiplex Micro 7040
 - Network boot via iPXE
 - Storage: DRBD for replication, LVM for volume management
@@ -19,6 +20,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **KVM/QEMU**: Virtualization
 - **DRBD 9.x**: Distributed replicated block device
 - **OVN**: Open Virtual Network for SDN
+- **k3s / KubeVirt / Piraeus**: Kubernetes, VMs on Kubernetes, and
+  DRBD-replicated volumes managed by LINSTOR
 - **disko**: Declarative disk partitioning
 - **agenix**: Age-encrypted secrets management
 - **niv**: Nix dependency management
@@ -120,7 +123,11 @@ Serial console on all physical nodes: `ttyS1` at 19200 baud (Serial over LAN).
 
 ### Storage Layout
 
-- **VG pool_gnt**: Ganeti VM storage (NVMe SSD /dev/nvme0n1)
+- **VG pool_gnt**: Ganeti VM storage (NVMe SSD /dev/nvme0n1), shared with:
+  - `linstor_thin`: LVM thin pool backing the LINSTOR `nvme-thin` storage
+    pool (LINSTOR volumes are thin LVs `pvc-<uuid>_00000` inside it)
+  - `k3s_etcd`: 10G XFS, the k3s etcd data dir on etcd servers
+  - all three are in `virtualisation.ganeti.reservedLvs`
 - **VG pool_host**: Host storage (HDD /dev/sda)
   - swap: 32G
   - home: 100G
@@ -237,6 +244,7 @@ self: super: {
 │   │   ├── frr.nix           # FRR BGP peering with the router
 │   │   ├── drbd-reactor.nix  # drbd-reactor (DRBD Prometheus exporter)
 │   │   ├── cluster-config.nix# per-node values from hostname (/etc/default/cluster)
+│   │   ├── k3s-cluster.nix   # k3s on the Ganeti nodes (role picked at boot)
 │   │   ├── acme-nginx-reverse-proxy.nix  # ACME + nginx
 │   │   ├── prometheus-ganeti-exporter.nix
 │   │   └── provisioning/
@@ -251,6 +259,11 @@ self: super: {
 │   └── attic-server-max-connections.patch  # configurable DB pool (attic-server-homelab)
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
+├── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
+│   ├── default.nix            # merges the files below
+│   ├── kubevirt.nix           # KubeVirt + CDI
+│   ├── snapshot-controller.nix# CSI snapshot CRDs + controller
+│   └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
 ├── openstack/                  # OpenStack python libs missing from nixpkgs
 ├── ovn/
 │   └── default.nix            # OVN package, bundling the OVS it is built against
@@ -326,6 +339,10 @@ environment.etc."/lvm/lvm.conf".text = lib.mkForce ''
 ```
 
 This is set in `nixos/classes/ganeti-node.nix`. Do NOT remove or modify without understanding implications.
+
+Because that `lvm.conf` is forced, it also spells out the
+`thin-provisioning-tools` binaries (`thin_check` etc.). Without them LVM
+refuses to activate the LINSTOR thin pool.
 
 ## Dependency Management
 
@@ -480,6 +497,11 @@ nodes = {
 ```
 
 The SSH keys must be pre-generated and the `{hostname}.tar.gz` must exist on the boot server before the node boots.
+
+The node also joins k3s: add its host key to `ganetiNodes` in
+`nixos/secrets/secrets.nix` and to `rekey.sh`, then re-encrypt
+(`./rekey.sh`) so it can decrypt `k3s-token.age`. It joins as a
+`disable-etcd` server unless added to `services.k3s-cluster.etcdServers`.
 
 ### Modifying Ganeti Configuration
 
@@ -839,6 +861,58 @@ virtualisation.ovn = {
 systemd.services.ovn-northd.unitConfig.ConditionHost = "dalet";
 ```
 
+## Kubernetes (k3s), KubeVirt and Piraeus
+
+k3s runs on the four Ganeti nodes next to Ganeti, both sharing KVM and the
+host's DRBD 9 module (Ganeti drives it with the native DRBD 9 command
+generator; resource names, minors and ports do not overlap).
+
+**k3s** (`nixos/modules/k3s-cluster.nix`, configured in `ganeti-node.nix`):
+- All nodes boot one image, so `k3s-config.service` writes
+  `/run/k3s/config.yaml` at boot from `/etc/default/cluster`: aleph runs
+  `cluster-init`, bet and gimel join as etcd members, dalet joins as a
+  server with `disable-etcd` (3 etcd members; every node runs workloads).
+- Token: `nixos/secrets/k3s-token.age` (agenix, 4 node host keys).
+- State in `/var/lib/rancher` (persistent `/var`); etcd on `pool_gnt/k3s_etcd`
+  (`provision-k3s-etcd-volume.service`), not the HDD.
+- flannel VXLAN over `br0` (UDP 8472); traefik, servicelb and local-storage
+  are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only).
+
+**Add-ons** (`k8s/`): k3s applies every file in its manifests directory on
+startup, so the manifests are re-applied on every boot. Upstream YAML is
+pinned by hash. `nix-build -A k8s-manifests` renders them all into one
+directory (`kubeconform -ignore-missing-schemas result/*.yaml` to check).
+`pkgs.formats.yaml` writes `yes`/`no` strings unquoted (YAML 1.1 booleans
+for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
+
+**Piraeus** (`k8s/piraeus.nix`), adapted from Piraeus' Talos recipe:
+- No `drbd-module-loader`: DRBD comes from the host
+  (`drbd-kernel-module`, which must stay at or above the DRBD version the
+  pinned Piraeus release expects). The host also loads
+  `drbd_transport_tcp`, `dm_thin_pool`, `dm_snapshot` and `dm_crypt`.
+  `/lib/modules` and `/usr/src` hostPath volumes are removed: they do not
+  exist on NixOS.
+- No `drbd-shutdown-guard`: it force-demotes *every* DRBD resource of the
+  host at shutdown, Ganeti's included.
+- LVM config from a ConfigMap (the host `lvm.conf` names `/nix/store`
+  binaries); LVM backups in `/var/lib/linstor-lvm`.
+- No `drbd-reactor` sidecar: the host `drbd-reactor` (:9942) already exports
+  all DRBD resources, LINSTOR's included.
+- Satellites use the host network; replication goes over `enp3s0`
+  (10.1.97.0/24) through LINSTOR node interface `data` (registered by the
+  `linstor-node-interfaces` Job) and `PrefNic=data`.
+- DRBD ports: LINSTOR 7000-7999, Ganeti 11000-14999.
+- StorageClasses: `linstor-r2` (default; 2 replicas + diskless tie-breaker)
+  and `linstor-vm` (adds `allow-two-primaries`; use with RWX `Block` PVCs
+  so KubeVirt VMs can live-migrate). `linstor-snapshots` VolumeSnapshotClass.
+
+LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
+
+**KubeVirt** (`k8s/kubevirt.nix`): KubeVirt and CDI versions move together
+(CDI 1.67 with KubeVirt 1.10). `evictionStrategy: LiveMigrate`: drain a node
+(`kubectl drain --ignore-daemonsets --delete-emptydir-data <node>`) before
+rebooting it, just as Ganeti instances are migrated off first.
+
 ## Performance Tuning
 
 Kernel parameters in `nixos/classes/ganeti-node.nix` optimized for DRBD replication:
@@ -870,6 +944,8 @@ These are from [LINBIT's DRBD performance testing](https://linbit.com/blog/indep
 | Change boot menu | `ipxe/netboot.ipxe` |
 | Manage secrets | `nixos/secrets/secrets.nix` |
 | Add node to cluster | `nixos/classes/ganeti-node.nix` (nodes attr) |
+| k3s roles / settings | `nixos/classes/ganeti-node.nix` (`services.k3s-cluster`) |
+| Kubernetes add-ons | `k8s/*.nix` |
 
 ### Codebase Metrics
 
