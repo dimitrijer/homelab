@@ -139,8 +139,8 @@ Serial console on all physical nodes: `ttyS1` at 19200 baud (Serial over LAN).
 1. **Entry Point** (`default.nix`):
    - Imports `nix/` once; that single `pkgs` already contains every custom
      package (via `nix/overlays/homelab.nix`)
-   - Exposes `ganeti`, `ovn`, `ovn-bgp-agent`, `ganeti-os-pxe`,
-     `prometheus-ganeti-exporter` for standalone builds
+   - Exposes `ganeti`, `ovn`, `ganeti-os-pxe`, `prometheus-ganeti-exporter`
+     for standalone builds
    - Calls `nixos/default.nix` and merges the image classes into the result
    - `all` / `mkDeployFarm names` build a `linkFarm` of deploy scripts
 
@@ -216,7 +216,7 @@ self: super: {
 │       ├── qemu.nix           # qemu-minimal (feature-trimmed QEMU)
 │       ├── ovmf.nix           # OVMF-nosmm (Secure Boot UEFI firmware, no SMM)
 │       ├── drbd.nix           # drbd-kernel-module, drbd-utils-9 (DRBD 9.x)
-│       └── homelab.nix        # ganeti, ovn, ovn-bgp-agent, ... in pkgs
+│       └── homelab.nix        # ganeti, ovn, drbd-reactor, ... in pkgs
 ├── nginx/
 │   └── default.nix            # nginx container for MikroTik router
 ├── nixos/
@@ -240,8 +240,6 @@ self: super: {
 │   │   ├── netboot-nixpkgs-systemd.nix  # stage-1 squashfs store fetch/mount
 │   │   ├── ganeti.nix        # Ganeti cluster module
 │   │   ├── ovn.nix           # OVN networking module
-│   │   ├── ovn-bgp-agent.nix # BGP advertisement of OVN networks
-│   │   ├── frr.nix           # FRR BGP peering with the router
 │   │   ├── drbd-reactor.nix  # drbd-reactor (DRBD Prometheus exporter)
 │   │   ├── cluster-config.nix# per-node values from hostname (/etc/default/cluster)
 │   │   ├── k3s-cluster.nix   # k3s on the Ganeti nodes (role picked at boot)
@@ -264,10 +262,8 @@ self: super: {
 │   ├── kubevirt.nix           # KubeVirt + CDI
 │   ├── snapshot-controller.nix# CSI snapshot CRDs + controller
 │   └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
-├── openstack/                  # OpenStack python libs missing from nixpkgs
-├── ovn/
-│   └── default.nix            # OVN package, bundling the OVS it is built against
-└── ovn-bgp-agent/              # ovn-bgp-agent package + patches
+└── ovn/
+    └── default.nix            # OVN package, bundling the OVS it is built against
 ```
 
 ## Critical Dependencies and Constraints
@@ -315,8 +311,7 @@ ganeti <- {ovn, drbd-utils-9, qemu-utils (stock), haskellPackages libs (stock, c
            pandoc / cabal-install / hscolour (stock, top-level)}
   ovn <- OVS submodule (built together, must stay in sync)
   drbd-utils-9 <- LINBIT drbd-utils git; drbd-kernel-module <- LINBIT drbd git
-ganeti-node image <- {ganeti, qemu-minimal, OVMF-nosmm, drbd-*, ovn-bgp-agent,
-                      openstack python libs}
+ganeti-node image <- {ganeti, qemu-minimal, OVMF-nosmm, drbd-*, drbd-reactor}
 ```
 
 Ganeti deliberately does **not** depend on `qemu-minimal` or `OVMF-nosmm`:
@@ -391,8 +386,8 @@ When updating nixpkgs:
 
 Rebuilding `ganeti-node` after a nixpkgs bump should only compile what is
 genuinely custom: ganeti (+ its tests), ovn+ovs, qemu-minimal, OVMF-nosmm, the
-drbd module + utils, drbd-reactor, ovn-bgp-agent, the `openstack/` python
-libraries, and the per-image kernel-modules/initrd/squashfs steps. Everything else must come from
+drbd module + utils, drbd-reactor, and the per-image
+kernel-modules/initrd/squashfs steps. Everything else must come from
 cache.nixos.org. Measure with:
 
 ```bash
@@ -960,9 +955,8 @@ lines of patches)
 
 **Complexity Distribution**:
 - Simple: Service classes (navidrome, calibre-web) - ~40 lines each
-- Medium: Modules (provisioning, ovn, frr, netboot) - ~100-300 lines
+- Medium: Modules (provisioning, ovn, k3s-cluster, netboot) - ~100-300 lines
 - Complex: ganeti.nix module, ganeti-node.nix, ganeti/default.nix - ~300-600 lines
-- Bulk: openstack/ (14 python package files), ovn-bgp-agent/ patches
 
 **Key Patterns**:
 1. **Module Pattern**: Options + mkIf config blocks

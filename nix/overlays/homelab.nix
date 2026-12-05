@@ -4,13 +4,6 @@
 self: super: {
   ovn = self.callPackage ../../ovn { };
 
-  openstackPythonPackages = import ../../openstack { pkgs = self; };
-
-  ovn-bgp-agent = self.callPackage ../../ovn-bgp-agent {
-    inherit (self) openstackPythonPackages;
-    ovs = self.ovn;
-  };
-
   ganeti = self.callPackage ../../ganeti {
     openvswitch = self.ovn;
     drbd = self.drbd-utils-9;

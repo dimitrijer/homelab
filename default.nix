@@ -20,7 +20,6 @@ in
 {
   inherit (pkgs)
     ovn
-    ovn-bgp-agent
     ganeti
     ganeti-os-pxe
     drbd-reactor
