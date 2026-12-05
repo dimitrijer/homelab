@@ -228,5 +228,17 @@ in
     };
 
     environment.variables.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
+
+    # The admin kubeconfig is root-only, so `kubectl` for anyone else goes
+    # through sudo (passwordless for wheel). Shadows the k3s package's own
+    # kubectl, which would fail to read the kubeconfig as a normal user.
+    environment.systemPackages = [
+      (hiPrio (pkgs.writeShellScriptBin "kubectl" ''
+        if [ "$(id -u)" = 0 ]; then
+          exec ${config.services.k3s.package}/bin/k3s kubectl "$@"
+        fi
+        exec /run/wrappers/bin/sudo ${config.services.k3s.package}/bin/k3s kubectl "$@"
+      ''))
+    ];
   };
 }
