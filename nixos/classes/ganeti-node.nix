@@ -42,6 +42,7 @@ in
     ../modules/prometheus-ganeti-exporter.nix
     ../modules/ovn-bgp-agent.nix
     ../modules/drbd-reactor.nix
+    ../modules/k3s-cluster.nix
   ];
 
   config =
@@ -60,6 +61,7 @@ in
         reservedLvs = [
           "${vgGaneti}/${linstorThinPool}"
           "${vgGaneti}/pvc-.*"
+          "${vgGaneti}/k3s_etcd"
         ];
         nodes = {
           aleph = {
@@ -114,6 +116,20 @@ in
       };
 
       provisioning.clusterConfig.enable = true;
+
+      services.k3s-cluster = {
+        enable = true;
+        etcdServers = [ "aleph" "bet" "gimel" ];
+        initialServer = "aleph";
+        # The node IP lives on the OVS bridge (see ganeti.nix).
+        flannelInterface = "br0";
+        tokenFile = ../secrets/k3s-token.age;
+        tlsSans = concatMap
+          (node: [ node.hostname "${node.hostname}.homelab.tel" node.address ])
+          (attrValues config.virtualisation.ganeti.nodes);
+        # etcd on the NVMe rather than the HDD-backed /var.
+        etcdVolume.volumeGroup = vgGaneti;
+      };
 
       virtualisation.ovn = {
         enable = true;

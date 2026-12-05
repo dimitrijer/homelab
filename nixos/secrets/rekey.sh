@@ -19,6 +19,10 @@ INSTANCES=(
   uptime-kuma
   immich
   nix-cache
+  aleph
+  bet
+  gimel
+  dalet
 )
 
 rm -rf ./keys
