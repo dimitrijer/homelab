@@ -81,7 +81,8 @@ let
       cryptonite
       lifted-base
       lens
-      regex-pcre
+      # regex-pcre is marked broken since nixpkgs dropped pcre (v1).
+      regex-pcre2
       old-time
       temporary
       case-insensitive
@@ -206,6 +207,8 @@ rec {
     "--enable-monitoring"
     "--enable-metadata"
     "--enable-haskell-tests"
+    # Explicit, so that configure cannot silently fall back to another backend.
+    "--with-haskell-pcre=pcre2"
   ];
 
   buildPhase = ''
