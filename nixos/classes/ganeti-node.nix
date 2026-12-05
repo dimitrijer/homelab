@@ -195,7 +195,13 @@ in
       boot = {
         # For DHCP in stage 1.
         initrd = {
-          kernelModules = [ "igc" ];
+          kernelModules = [
+            "igc"
+            # LVM autoactivates pool_gnt in stage 1; without the thin-pool
+            # target it fails on linstor_thin (lvm-activate-pool_gnt.service
+            # left failed, though stage 2 activates the pool later).
+            "dm_thin_pool"
+          ];
 
           # NIC takes time to initialize. systemd-networkd retries DHCP with
           # backoff automatically; the netboot module bumps
