@@ -71,6 +71,17 @@ in
       default = "xenvg";
       description = "name of volume group to be used for Ganeti";
     };
+    reservedLvs = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "xenvg/linstor_thin" "xenvg/pvc-.*" ];
+      description = ''
+        LVs (`vg/lv`, regular expressions) in the Ganeti VG that are owned by
+        something else, so that `gnt-cluster verify` does not report them as
+        orphan volumes. Applied by the cluster setup script; on an existing
+        cluster run `gnt-cluster modify --reserved-lvs=...` once.
+      '';
+    };
     primaryInterface = mkOption {
       type = types.str;
       default = "eth0";
@@ -311,7 +322,12 @@ in
               EOF
 
               chown gnt-rapi:gnt-masterd /var/lib/ganeti/rapi/users
+              ${optionalString (cfg.reservedLvs != [ ]) ''
 
+              echo "Reserving LVs not managed by Ganeti..."
+              ${pkgs.ganeti.out}/bin/gnt-cluster modify \
+                  --reserved-lvs='${concatStringsSep "," cfg.reservedLvs}'
+              ''}
               ${addNodesCmd}
             '';
         in

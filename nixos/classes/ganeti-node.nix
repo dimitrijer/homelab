@@ -7,6 +7,11 @@ let
   nvmeDevice = "/dev/nvme0n1";
   vgGaneti = "pool_gnt";
   vgHost = "pool_host";
+  # LVM thin pool in the Ganeti VG backing the LINSTOR (Piraeus) storage pool.
+  # Created by provision-linstor-thinpool.service if missing; grow it online
+  # with `lvextend -L +<n>G pool_gnt/linstor_thin` (LINSTOR picks it up).
+  linstorThinPool = "linstor_thin";
+  linstorThinPoolSize = "100G";
   # dalet runs ovn-northd and the OVN NB/SB databases.
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
@@ -50,6 +55,12 @@ in
         secondaryInterface = "enp3s0";
         domain = "homelab.tel";
         vgName = vgGaneti;
+        # LINSTOR's thin pool and its volumes (named after the PV:
+        # pvc-<uuid>_00000) live in the Ganeti VG too.
+        reservedLvs = [
+          "${vgGaneti}/${linstorThinPool}"
+          "${vgGaneti}/pvc-.*"
+        ];
         nodes = {
           aleph = {
             hostname = "aleph";
@@ -187,6 +198,43 @@ in
         extraModulePackages = [
           (pkgs.drbd-kernel-module config.boot.kernelPackages) # DRBD 9.x
         ];
+
+        # The LINSTOR satellite runs without the Piraeus drbd-module-loader
+        # (DRBD comes from the host, see above), so it cannot load modules
+        # itself. Load everything it needs at boot.
+        kernelModules = [
+          "drbd_transport_tcp"
+          "dm_thin_pool"
+          "dm_snapshot"
+          "dm_crypt"
+        ];
+      };
+
+      # Thin pool for LINSTOR in the Ganeti VG. Deliberately not part of the
+      # disko layout: disko only formats with homelab.provision_disks=true
+      # (which wipes Ganeti's volumes), whereas this has to appear on the
+      # existing nodes too. Idempotent; never resizes or removes the pool.
+      systemd.services.provision-linstor-thinpool = {
+        description = "Create the LVM thin pool for LINSTOR";
+        after = [ "provision-disks.service" ];
+        requires = [ "provision-disks.service" ];
+        wantedBy = [ "multi-user.target" ];
+        path = [ pkgs.lvm2 ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          set -eu -o pipefail
+          if lvs "${vgGaneti}/${linstorThinPool}" >/dev/null 2>&1; then
+            echo "Thin pool ${vgGaneti}/${linstorThinPool} already exists."
+          else
+            echo "Creating thin pool ${vgGaneti}/${linstorThinPool} (${linstorThinPoolSize})..."
+            lvcreate --yes --type thin-pool -L ${linstorThinPoolSize} \
+              -n ${linstorThinPool} ${vgGaneti}
+          fi
+          lvchange -a y "${vgGaneti}/${linstorThinPool}"
+        '';
       };
 
       systemd.services."serial-getty@ttyS1" = {
@@ -301,6 +349,7 @@ in
           vim
           swtpm # for TPM support
           vdo # for vdoformat
+          thin-provisioning-tools # thin_check etc. for the LINSTOR thin pool
           iftop
           sysstat # iostat, sar
           pciutils # lspci
@@ -324,9 +373,18 @@ in
       # `lvm.conf`, which is empty by default, unless you use snapshots, thin
       # volumes etc.
       # (see https://docs.ganeti.org/docs/ganeti/3.0/html/install.html#id24).
+      #
+      # Because this is forced, the thin-provisioning-tools paths that
+      # services.lvm.boot.thin would add are spelled out here: without
+      # thin_check, LVM refuses to activate the LINSTOR thin pool.
       environment.etc."/lvm/lvm.conf".text = mkForce ''
         devices {
           filter = ["r|/dev/drbd[0-9]+|"]
+        }
+        global {
+        ${concatMapStringsSep "\n"
+          (bin: "  ${bin}_executable = \"${pkgs.thin-provisioning-tools}/bin/${bin}\"")
+          [ "thin_check" "thin_dump" "thin_repair" "cache_check" "cache_dump" "cache_repair" ]}
         }
       '';
 
