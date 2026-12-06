@@ -900,6 +900,25 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
   SC's properties on resource group `sc-<uuid>`; set new properties there
   too (`linstor rg set-property`) so existing volumes inherit them.
 
+Number of data replicas: the StorageClass parameter
+`linstor.csi.linbit.com/placementCount` (LINSTOR's place count; both
+classes use 2 via `commonStorageClassParameters`). For VMs with 3 copies,
+add a second VM class (e.g. `linstor-vm-r3`: the `linstor-vm` parameters
+with `placementCount = "3"`) and select it in the VM's
+`dataVolumeTemplates[].spec.storage.storageClassName`. With 3 diskful
+replicas LINSTOR needs no diskless tie-breaker. Do not add a replica to a
+single volume by hand (`linstor resource create`): its resource group still
+says 2, and `auto-diskful-allow-cleanup` trims it back after the next
+toggle. To move an existing VM to 3 copies, copy its disk into a new
+`linstor-vm-r3` volume (CDI DataVolume with the old PVC as source), or raise
+the count for every volume of a class (`linstor rg modify sc-<uuid>
+--place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 25G thin pools:
+each replica costs space on one more node.
+
+Diskless members: a `Diskless` resource with flag `TIE_BREAKER` holds no
+data (no LV in `pool_gnt`) and only votes for quorum next to 2 replicas;
+LINSTOR adds, moves and drops it as replicas move.
+
 LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
 
 **Secondary networks** (`k8s/multus.nix`): Multus (thick plugin) wraps
