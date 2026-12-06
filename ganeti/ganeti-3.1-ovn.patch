@@ -39,7 +39,7 @@ diff --git a/lib/client/gnt_network.py b/lib/client/gnt_network.py
 index 58e7643a0..131b11626 100644
 --- a/lib/client/gnt_network.py
 +++ b/lib/client/gnt_network.py
-@@ -129,12 +129,15 @@ def ConnectNetwork(opts, args):
+@@ -129,12 +129,16 @@ def ConnectNetwork(opts, args):
  
    # TODO: Change logic to support "--submit"
    for group in groups:
@@ -55,13 +55,14 @@ index 58e7643a0..131b11626 100644
 +        network_mode=nicparams[constants.NIC_MODE],
 +        network_link=nicparams[constants.NIC_LINK],
 +        network_vlan=nicparams[constants.NIC_VLAN],
-+        network_ovn_logical_switch=nicparams[constants.NIC_OVN_LOGICAL_SWITCH],
++        network_ovn_logical_switch=(
++          nicparams[constants.NIC_OVN_LOGICAL_SWITCH] or None),
 +        network_ovn_dhcpv4_options=nicparams[constants.NIC_OVN_DHCPV4_OPTIONS],
 +        conflicts_check=opts.conflicts_check)
      SubmitOpCode(op, opts=opts, cl=cl)
  
  
-@@ -174,8 +177,11 @@ def ListNetworks(opts, args):
+@@ -174,8 +178,11 @@ def ListNetworks(opts, args):
    fmtoverride = {
      "group_list":
        (lambda data:
@@ -75,7 +76,7 @@ index 58e7643a0..131b11626 100644
         False),
      "inst_list": (",".join, False),
      "tags": (",".join, False),
-@@ -256,9 +262,9 @@ def ShowNetworkConfig(_, args):
+@@ -256,9 +263,9 @@ def ShowNetworkConfig(_, args):
  
      if group_list:
        ToStdout("  connected to node groups:")
