@@ -1,0 +1,239 @@
+drbd: diskless primary: accept a peer's UUIDs that moved past the exposed generation
+
+Applies to: LINBIT/drbd master a08b0973a (2026-12-04, "9.3.5-unstable"),
+the revision pinned in nix/overlays/drbd.nix. Not reported upstream at
+the time of writing; related: LINBIT/drbd#167 (which added the refusal
+this bug trips over) and LINBIT/drbd#171 (diskless nodes minting UUIDs).
+
+
+SYMPTOM
+=======
+
+A live migration of a KubeVirt VM fails to start on the target: the
+target's virt-launcher pod stays in ContainerCreating with
+
+  MapVolume.MapPodDevice failed ...: could not open block device
+  /dev/drbd1000: open /dev/drbd1000: read-only file system
+
+The target node's auto-promote is refused by a *diskless* peer:
+
+  target   drbd <res>: Auto-promote failed: State change was refused by peer node (-10)
+  diskless drbd <res>/0 drbd1000 <target>: Refusing promotion, peer's data is older than BA361791AF5DAF94
+
+although the target is UpToDate at exactly that generation (drbdsetup
+get-gi on the target and on the current primary both report current UUID
+BA361791AF5DAF94). The refusal persists until the diskless node's
+connection to the target is re-established (drbdsetup disconnect +
+connect on the diskless node), after which the promotion and the
+migration go through at once.
+
+
+ROOT CAUSE
+==========
+
+Two pieces of code interact:
+
+1. receive_uuids110() keeps a diskless Primary's view of a peer's current
+   UUID from "going backward" (commit 2f464b8e8 "drbd: fix exposed_uuid
+   going backward"): while we are a diskless Primary and our record of the
+   peer equals our exposed data UUID, a different current UUID reported by
+   that peer is not stored. The assumption is that a different value can
+   only be older.
+
+2. peer_behind_exposed_data(), used by __is_valid_soft_transition() on
+   every node when a peer asks to become Primary (commit 4293a82f3, the
+   guard for LINBIT/drbd#167), refuses the promotion when a diskless node's
+   record of the peer's current UUID differs from its exposed data UUID and
+   the recorded UUID is an ancestor of it.
+
+With allow-two-primaries (KubeVirt live migration) the assumption in (1)
+is wrong. Observed sequence on a 4-node LINSTOR cluster, one volume,
+replicas on aleph and dalet, gimel and bet diskless (LINSTOR does not
+connect diskless nodes to each other, so gimel and bet have no
+connection):
+
+  14:48:15  VM runs on gimel (diskless Primary). gimel mints current UUID
+            85D9AB284E0FE471; aleph and dalet adopt it. gimel records
+            aleph = dalet = 85D9..., exposed = 85D9...
+  14:49:46  VM live-migrates gimel -> bet. bet is promoted next to gimel
+            (two primaries) and, being diskless, mints BA361791AF5DAF95.
+            aleph and dalet adopt it (drbd_uuid_received_new_current())
+            and propagate their new UUIDs to all peers, gimel included
+            (drbd_propagate_uuids()).
+            gimel is still a diskless Primary with record(aleph) ==
+            exposed == 85D9..., so receive_uuids110() drops the update
+            from aleph (and from dalet).
+  14:49:55  gimel demotes. Nothing re-sends aleph's UUIDs to gimel; its
+            record of aleph stays 85D9... for good.
+  14:52:34  VM migrates bet -> dalet. dalet's promotion sends its UUIDs,
+            so gimel now records dalet = BA36... and sets exposed =
+            BA361791AF5DAF94 ("dalet: BA361791AF5DAF94 aleph: 85D9AB284E0FE470").
+  14:53:14  VM migrates dalet -> aleph. aleph asks to become Primary.
+            On gimel, peer_behind_exposed_data(aleph) is true:
+            record(aleph) 85D9... != exposed BA36..., and 85D9... is an
+            ancestor of BA36... -> "Refusing promotion". aleph cannot be
+            promoted; the migration hangs in Scheduling/PreparingTarget.
+
+The peer's report at 14:49:46 was newer, not older: aleph pushed the old
+current UUID 85D9... into its history when it adopted BA36...
+(_drbd_uuid_push_history() in drbd_uuid_received_new_current()), so the
+UUID gimel had exposed appears in the history the peer reported.
+
+
+THE FIX
+=======
+
+In receive_uuids110(), store the peer's reported current UUID also when
+the peer has moved *past* our exposed generation, i.e. when
+
+  - allow-two-primaries is enabled on this connection (the only setup in
+    which another node can legitimately mint a newer generation while we
+    are a diskless Primary), and
+  - the reported current UUID differs from our exposed data UUID, and
+  - our exposed data UUID appears in the history UUIDs of the same packet.
+
+A peer reporting a genuinely older generation cannot have our newer
+exposed generation in its history, so the protection of 2f464b8e8 is
+unchanged for that case; without allow-two-primaries nothing changes at
+all. With the peer's UUIDs recorded correctly, peer_behind_exposed_data()
+no longer refuses a current peer, while it still refuses one that really
+missed writes (LINBIT/drbd#167).
+
+Storing the newer value while we are still a diskless Primary also lets
+__receive_uuids() take its existing allow-two-primaries path (adopting the
+other primary's generation via drbd_gen_obligation_discharge_by_adoption())
+instead of comparing against a value it ignored.
+
+
+REPRODUCTION
+============
+
+On the cluster (KubeVirt + Piraeus/LINSTOR, linstor-vm StorageClass with
+allow-two-primaries, placementCount 2):
+
+  1. Start a VM whose disk has replicas on nodes A and B, and live-migrate
+     it to a node C without a replica (diskless attach).
+  2. Live-migrate it from C to another node D without a replica
+     (C -> D: both diskless, both Primary during the migration; D mints a
+     new current UUID).
+  3. Live-migrate it from D to B (a replica node).
+  4. Live-migrate it from B to A (the other replica node).
+     Without the fix, step 4 hangs: A's virt-launcher pod cannot open
+     /dev/drbdN (read-only file system) and C logs
+     "Refusing promotion, peer's data is older than ...".
+     Workaround: on C, `drbdsetup disconnect <res> <node-id of A>` and
+     `drbdsetup connect <res> <node-id of A>`.
+
+Pin the targets with VirtualMachineInstanceMigration
+spec.addedNodeSelector (kubernetes.io/hostname). Keep
+DrbdOptions/auto-diskful above the test duration (default 10 minutes
+here) so LINSTOR does not move replicas in between.
+
+Plain DRBD equivalent (derived from the sequence above; the KubeVirt
+variant is the one observed): resource with four nodes A, B diskful and
+C, D diskless, net { allow-two-primaries yes; }, quorum majority, no
+connection between C and D:
+
+  C# drbdadm primary <res>         # (write something)
+  D# drbdadm primary <res>         # D mints a new current UUID
+  C# drbdadm secondary <res>
+  D# drbdadm secondary <res>
+  B# drbdadm primary <res>; drbdadm secondary <res>
+  A# drbdadm primary <res>         # refused by C without the fix
+
+Check with `drbdsetup get-gi <res> <peer> 0` on A and B (same current
+UUID) and the "Refusing promotion" line in C's kernel log.
+
+
+TESTING THE FIX
+===============
+
+  - Build: nix-build -E 'with import ./nix { }; drbd-kernel-module linuxPackages'
+  - Repeat the reproduction: step 4 must succeed, C must not log
+    "Refusing promotion", and on C `drbdsetup status <res>` must show both
+    diskful peers UpToDate.
+  - LINBIT/drbd#167 regression check: the refusal must still happen for a
+    peer that really missed writes (see the reproduction in #167, which
+    does not use allow-two-primaries and is therefore unaffected).
+  - Normal migrations between replica nodes and between a replica node and
+    a diskless node must keep working.
+
+---
+diff --git a/drbd/drbd_receiver.c b/drbd/drbd_receiver.c
+index e319e13..6527488 100644
+--- a/drbd/drbd_receiver.c
++++ b/drbd/drbd_receiver.c
+@@ -9061,6 +9061,26 @@ static int receive_uuids(struct drbd_connection *connection, struct packet_info
+ 	return __receive_uuids(peer_device, previous_uuid, 0);
+ }
+ 
++/*
++ * Does the history part of a P_UUIDS110 packet contain @uuid?  The packet
++ * carries @bitmap_uuids bitmap UUIDs followed by @history_uuids history
++ * UUIDs in p->other_uuids[].
++ */
++static bool p_uuids110_history_contains(const struct p_uuids110 *p,
++					int bitmap_uuids, int history_uuids,
++					u64 uuid)
++{
++	int i;
++
++	uuid &= ~UUID_PRIMARY;
++	if (!uuid)
++		return false;
++	for (i = 0; i < history_uuids; i++)
++		if ((be64_to_cpu(p->other_uuids[bitmap_uuids + i]) & ~UUID_PRIMARY) == uuid)
++			return true;
++	return false;
++}
++
+ static int receive_uuids110(struct drbd_connection *connection, struct packet_info *pi)
+ {
+ 	struct drbd_peer_device *peer_device;
+@@ -9070,6 +9090,7 @@ static int receive_uuids110(struct drbd_connection *connection, struct packet_in
+ 	struct drbd_peer_md *peer_md = NULL;
+ 	struct drbd_device *device;
+ 	int not_allocated = -1;
++	bool peer_ahead_of_exposed;
+ 
+ 
+ 	peer_device = conn_peer_device(connection, pi->vnr);
+@@ -9115,8 +9136,38 @@ static int receive_uuids110(struct drbd_connection *connection, struct packet_in
+ 	 * it, the peer's handshake report is the truth -- take it, so we do not
+ 	 * treat the peer as UpToDate at a generation it never persisted.
+ 	 */
++	/* ...nor must it apply when the peer has moved *past* our exposed
++	 * generation.  With allow-two-primaries another node can be Primary at
++	 * the same time (the target of a live migration), and when that node
++	 * is diskless too it mints a new current UUID that our UpToDate peers
++	 * adopt and propagate to us (drbd_uuid_received_new_current() ->
++	 * drbd_propagate_uuids()).  The peer then reports a current UUID that
++	 * differs from our exposed one but has it in its history: that is
++	 * newer, not older.  Dropping it left our view of the peer at the old
++	 * generation for good (nothing resends it after we demote), and
++	 * peer_behind_exposed_data() later refused the peer's promotion
++	 * ("Refusing promotion, peer's data is older than ...") although the
++	 * peer was current.
++	 */
++	{
++		struct drbd_net_conf *nc;
++		bool two_primaries_allowed;
++
++		rcu_read_lock();
++		nc = rcu_dereference(connection->transport.net_conf);
++		two_primaries_allowed = nc && nc->two_primaries;
++		rcu_read_unlock();
++
++		peer_ahead_of_exposed = two_primaries_allowed &&
++			(be64_to_cpu(p->current_uuid) & ~UUID_PRIMARY) !=
++				(device->exposed_data_uuid & ~UUID_PRIMARY) &&
++			p_uuids110_history_contains(p, bitmap_uuids, history_uuids,
++						    device->exposed_data_uuid);
++	}
++
+ 	previous_uuid = peer_device->current_uuid;
+ 	if (test_bit(CURRENT_UUID_UNCONFIRMED, peer_device->flags) ||
++	    peer_ahead_of_exposed ||
+ 	    device->resource->role[NOW] != R_PRIMARY ||
+ 	    device->disk_state[NOW] != D_DISKLESS ||
+ 	    (peer_device->current_uuid & ~UUID_PRIMARY) !=
