@@ -22,7 +22,8 @@ in
     ganeti
     ganeti-os-pxe
     drbd-reactor
-    prometheus-ganeti-exporter;
+    prometheus-ganeti-exporter
+    virt-launcher-homelab;
 
   nginx = import ./nginx/default.nix { pkgs = pkgs.pkgsCross.aarch64-multiplatform; };
 

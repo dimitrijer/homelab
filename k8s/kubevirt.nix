@@ -1,11 +1,13 @@
 # KubeVirt and the Containerized Data Importer (CDI), as k3s auto-deploy
 # manifests (services.k3s.manifests). CDI minor versions are released in
-# lockstep with KubeVirt (CDI 1.67 <-> KubeVirt 1.10): bump them together.
+# lockstep with KubeVirt (CDI 1.67 <-> KubeVirt 1.10): bump them together
+# (versions.nix).
 { fetchurl }:
 
 let
-  kubevirtVersion = "v1.10.0";
-  cdiVersion = "v1.67.0";
+  versions = import ./versions.nix;
+  kubevirtVersion = versions.kubevirt;
+  cdiVersion = versions.cdi;
 in
 {
   # Upstream operator manifests (namespace, CRDs, RBAC, operator deployment).

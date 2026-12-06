@@ -17,6 +17,9 @@ self: super: {
 
   drbd-reactor = self.callPackage ../../drbd-reactor { };
 
+  # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU).
+  virt-launcher-homelab = self.callPackage ../../virt-launcher { };
+
   # atticd with a configurable database pool (`database.max-connections`,
   # default 32). Upstream hard-codes sqlx's default of 10, which concurrent
   # pushes exhaust, failing lookups with HTTP 500.
