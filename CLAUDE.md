@@ -145,7 +145,8 @@ switch before the switchover (0.5-8 s of lost traffic).
    - Imports `nix/` once; that single `pkgs` already contains every custom
      package (via `nix/overlays/homelab.nix`)
    - Exposes `ganeti`, `ganeti-os-pxe`, `drbd-reactor`,
-     `prometheus-ganeti-exporter` for standalone builds
+     `prometheus-ganeti-exporter`, `virt-launcher-homelab` for standalone
+     builds
    - Calls `nixos/default.nix` and merges the image classes into the result
    - `all` / `mkDeployFarm names` build a `linkFarm` of deploy scripts
 
@@ -261,8 +262,11 @@ self: super: {
 │   └── attic-server-max-connections.patch  # configurable DB pool (attic-server-homelab)
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
+├── virt-launcher/
+│   └── default.nix            # KubeVirt virt-launcher image running qemu-minimal
 └── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
     ├── default.nix            # merges the files below
+    ├── versions.nix           # KubeVirt/CDI versions (shared with virt-launcher/)
     ├── kubevirt.nix           # KubeVirt + CDI, `ganeti` VM preference
     ├── multus.nix             # Multus + ovs-cni, VLAN networks lan98/lan99
     ├── snapshot-controller.nix# CSI snapshot CRDs + controller
@@ -385,6 +389,9 @@ When updating nixpkgs:
 3. Check the dry run for packages unexpectedly built locally (see "Build Speed
    and Binary Cache Hygiene" below)
 4. Test at least one full netboot image build
+5. A QEMU change also changes KubeVirt's virt-launcher image
+   (`virt-launcher-homelab`): smoke-test it with podman (see "Same QEMU as
+   Ganeti" below) before rolling the nodes
 
 ## Build Speed and Binary Cache Hygiene
 
@@ -987,14 +994,39 @@ spec:
     - { name: lan99, multus: { networkName: default/lan99 } }
 ```
 
-Guest-visible differences that remain with the stock virt-launcher: machine
-type `pc-q35-rhel9.8.0` (no HPET, RHEL compat properties; Ganeti:
-`pc-q35-11.1`), SMBIOS family `KubeVirt` and no SMBIOS version, no parallel
-port or empty SATA CD-ROM, `vmport=off`, a different PCIe root-port layout,
-the guest-agent virtio-serial channel, libvirt's iTCO watchdog, NICs without
-an option ROM, and `discard=unmap` (deliberately: LINSTOR volumes are thin).
-`vm-test/migtest` is the reference VM; diff its `/proc/<pid>/cmdline` with a
-Ganeti instance's to check.
+**Same QEMU as Ganeti** (`virt-launcher/`): virt-operator deploys
+`pkgs.virt-launcher-homelab` instead of quay.io's virt-launcher
+(`VIRT_LAUNCHER_IMAGE`, patched into `kubevirt-operator.yaml`). It is
+upstream's image, pinned by digest, with `/usr/libexec/qemu-kvm` a symlink to
+`qemu-minimal`, so VMs and Ganeti instances run the same store path and
+KubeVirt's `q35` is Ganeti's `pc-q35-<qemu version>` (also HPET etc.); the
+image's own libvirt (11.10) drives it. virt-handler's node-labeller uses the
+image too, so node labels (`machine-type.node.kubevirt.io/...`) come from
+qemu-minimal. The image (~410 MB) is preloaded by `services.k3s.images`
+(imported at k3s start, ~2 min, pinned against image GC) and never pulled.
+Consequences:
+- Rolling out a new image (nixpkgs bump, i.e. QEMU change): the first node
+  booted into it re-applies the operator manifest, so virt-handler on nodes
+  still running the old image waits in `Init:ErrImagePull` until they reboot.
+  Finish the rolling reboot.
+- Live migration only works between launchers whose QEMU knows the VM's
+  machine type: a QEMU bump keeps older `pc-q35-*` versions, so running VMs
+  migrate; a VM keeps its machine version until restarted.
+- Bumping KubeVirt: update `k8s/versions.nix` and the virt-launcher
+  `imageDigest`/`hash` in `virt-launcher/default.nix` together.
+- Quick check of a new image without the cluster:
+  `podman load < $(nix-build -A virt-launcher-homelab)`, then run
+  `virtlogd -d; virtqemud -d; virsh domcapabilities --machine q35` in it
+  (with `--privileged --device /dev/kvm`).
+
+Guest-visible differences that remain: SMBIOS family `KubeVirt` (KubeVirt
+fills it in), no parallel port or empty SATA CD-ROM, `vmport=off`, a
+different PCIe root-port layout, the guest-agent virtio-serial channel,
+libvirt's iTCO watchdog action, NICs without an option ROM, and
+`discard=unmap` (deliberately: LINSTOR volumes are thin). Not guest-visible:
+QEMU runs non-root and sandboxed under libvirt. `vm-test/migtest` is the
+reference VM; diff its `/proc/<pid>/cmdline` with a Ganeti instance's to
+check.
 
 ## Performance Tuning
 
