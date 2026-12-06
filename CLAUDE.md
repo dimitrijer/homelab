@@ -853,7 +853,10 @@ generator; resource names, minors and ports do not overlap).
 - Token: `nixos/secrets/k3s-token.age` (agenix, 4 node host keys).
 - State in `/var/lib/rancher` (persistent `/var`); etcd on `pool_gnt/k3s_etcd`
   (`provision-k3s-etcd-volume.service`), not the HDD.
-- flannel VXLAN over `br0` (UDP 8472); traefik, servicelb and local-storage
+- flannel VXLAN over `enp3s0` (UDP 8472; the 2.5 Gbit secondary network,
+  tunnel endpoints 10.1.97.x), so pod traffic between nodes, KubeVirt live
+  migrations included, shares the DRBD link; the node IP stays on `br0`.
+  traefik, servicelb and local-storage
   are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only).
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
@@ -938,9 +941,10 @@ use in Ganeti's pools (`gnt-network modify --add-reserved-ips`).
 (CDI 1.67 with KubeVirt 1.10). `evictionStrategy: LiveMigrate`: drain a node
 (`kubectl drain --ignore-daemonsets --delete-emptydir-data <node>`) before
 rebooting it, just as Ganeti instances are migrated off first.
-`migrations.bandwidthPerMigration: 100Mi`: uncapped, QEMU overestimates its
+`migrations.bandwidthPerMigration: 200Mi` (leaves ~800 Mbit/s of the
+2.5 Gbit secondary network for DRBD): uncapped, QEMU overestimates its
 bandwidth (zero pages, multifd) and pauses the VM for the whole memory copy
-(~3.6 s instead of ~0.9 s for a 1 GiB guest). Measure a migration with the
+(~3.6 s instead of ~0.9 s for a 1 GiB guest on 1 Gbit). Measure a migration with the
 source virt-launcher's "Migration info" log line (`Downtime:`,
 `MemoryBandwidth:`). A VMIM's `spec.addedNodeSelector` picks the target.
 

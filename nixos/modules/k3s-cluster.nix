@@ -100,7 +100,11 @@ in
 
     flannelInterface = mkOption {
       type = types.str;
-      description = "Interface carrying the node IP, used for flannel VXLAN.";
+      description = ''
+        Interface for flannel's VXLAN tunnels (pod traffic between nodes).
+        Its IPv4 address is the tunnel endpoint; it need not carry the node
+        IP.
+      '';
     };
 
     tokenFile = mkOption {

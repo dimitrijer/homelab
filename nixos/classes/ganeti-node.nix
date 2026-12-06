@@ -120,8 +120,12 @@ in
         enable = true;
         etcdServers = [ "aleph" "bet" "gimel" ];
         initialServer = "aleph";
-        # The node IP lives on the OVS bridge (see ganeti.nix).
-        flannelInterface = "br0";
+        # Pod traffic between nodes (VXLAN) goes over the 2.5 Gbit secondary
+        # network that Ganeti uses for DRBD and migrations, with the nodes'
+        # 10.1.97.x addresses as tunnel endpoints; that is also the path of
+        # KubeVirt live migrations. The node IP (API, kubelet) stays on br0,
+        # and pods reach everything else via br0 (masqueraded).
+        flannelInterface = "enp3s0";
         tokenFile = ../secrets/k3s-token.age;
         tlsSans = concatMap
           (node: [ node.hostname "${node.hostname}.homelab.tel" node.address ])

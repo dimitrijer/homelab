@@ -32,13 +32,15 @@ in
         evictionStrategy = "LiveMigrate";
         # Without a cap QEMU's bandwidth estimate is wildly inflated early in
         # a (multifd, 8 streams) migration: zero pages go out almost for free,
-        # so it measured ~27 Gbit/s on the 1 Gbit uplink, concluded the rest
-        # would fit into the 300 ms downtime budget, paused the VM right away
-        # and copied all of its memory while paused (3.6-3.9 s downtime for a
-        # 1 GiB guest). Capped just below the link speed the estimate stays
-        # realistic, pre-copy does its job and downtime drops to ~0.9 s.
-        # Migration traffic uses the pod network (flannel over br0).
-        migrations.bandwidthPerMigration = "100Mi";
+        # so it measured ~27 Gbit/s on a 1 Gbit link, concluded the rest would
+        # fit into the 300 ms downtime budget, paused the VM right away and
+        # copied all of its memory while paused (3.6-3.9 s downtime for a
+        # 1 GiB guest). With a cap below the link speed the estimate stays
+        # realistic and pre-copy does its job (~0.9 s at 100Mi over 1 Gbit).
+        # Migrations use the pod network, i.e. flannel over the 2.5 Gbit
+        # secondary network (enp3s0), shared with DRBD replication of Ganeti
+        # and LINSTOR: 200Mi (~1.7 Gbit/s) leaves ~800 Mbit/s for DRBD.
+        migrations.bandwidthPerMigration = "200Mi";
       };
       # Move running VMs onto new virt-launcher versions by live migration.
       workloadUpdateStrategy.workloadUpdateMethods = [ "LiveMigrate" ];
