@@ -26,6 +26,24 @@ in
       imagePullPolicy = "IfNotPresent";
       configuration = {
         developerConfiguration.featureGates = [ ];
+        # Make VMs look like Ganeti instances to the guest (see the `ganeti`
+        # VirtualMachineClusterPreference below for per-VM settings).
+        # Same CPU model as the Ganeti cluster's kvm cpu_type. KubeVirt's
+        # default is host-model, which expands to Skylake-Client-IBRS plus
+        # ~30 host flags (vmx among them, i.e. nested virtualisation).
+        cpuModel = "Skylake-Client-v3";
+        # Ganeti's balloon has no free page reporting.
+        virtualMachineOptions.disableFreePageReporting = { };
+        # No memory hotplug: KubeVirt otherwise starts QEMU with
+        # maxmem = 4 x guest memory and an explicit NUMA node, Ganeti with a
+        # plain -m.
+        liveUpdateConfiguration.maxHotplugRatio = 1;
+        # QEMU's own SMBIOS type 1 defaults (what Ganeti guests see) instead
+        # of manufacturer/family "KubeVirt".
+        smbios = {
+          manufacturer = "QEMU";
+          product = "Standard PC (Q35 + ICH9, 2009)";
+        };
         # Draining a node (e.g. before rebooting it into a new image)
         # live-migrates its VMs instead of shutting them down. Needs RWX
         # disks, i.e. the linstor-vm StorageClass.
@@ -60,6 +78,38 @@ in
       };
       # Move running VMs onto new virt-launcher versions by live migration.
       workloadUpdateStrategy.workloadUpdateMethods = [ "LiveMigrate" ];
+    };
+  };
+
+  # Per-VM defaults that make a KubeVirt VM look like a Ganeti instance
+  # (cluster defaults: machine_version=q35, disk_aio=threads, bare -smp N,
+  # VNC with a USB tablet, no disk hotplug controller, NICs on br0 only).
+  # Use it with `spec.preference = { kind: VirtualMachineClusterPreference,
+  # name: ganeti }`; per-device settings preferences cannot express
+  # (acpiIndex, disk serial, errorPolicy) go into the VM itself, see
+  # CLAUDE.md. Preferences are applied when a VMI starts: restart VMs after
+  # changing this.
+  ganeti-preference.content = {
+    apiVersion = "instancetype.kubevirt.io/v1beta1";
+    kind = "VirtualMachineClusterPreference";
+    metadata.name = "ganeti";
+    spec = {
+      # Ganeti's bare `-smp N` is 1 socket x N cores.
+      cpu.preferredCPUTopology = "cores";
+      machine.preferredMachineType = "q35";
+      devices = {
+        preferredDiskBus = "virtio";
+        preferredDiskIO = "threads";
+        preferredInterfaceModel = "virtio";
+        # qemu-xhci + usb-tablet, like Ganeti's VNC pointer.
+        preferredAutoattachInputDevice = true;
+        preferredInputBus = "usb";
+        preferredInputType = "tablet";
+        # No virtio-scsi controller for hotplugged volumes.
+        preferredDisableHotplug = true;
+        # NICs on br0 VLANs only (Multus lan98/lan99), no pod network NIC.
+        preferredAutoattachPodInterface = false;
+      };
     };
   };
 
