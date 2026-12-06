@@ -287,7 +287,7 @@ in
 
               ${pkgs.ganeti.out}/bin/gnt-cluster init \
                   --enabled-hypervisors kvm \
-                  --hypervisor-parameters 'kvm:kvm_flag=enabled,kernel_path=,initrd_path=,vnc_bind_address=0.0.0.0' \
+                  --hypervisor-parameters 'kvm:kvm_flag=enabled,boot_type=bios,kernel_path=,initrd_path=,vnc_bind_address=0.0.0.0' \
                   --enabled-disk-templates drbd \
                   --disk-parameters 'drbd:metavg=${cfg.vgName}' \
                   --vg-name ${cfg.vgName} \
