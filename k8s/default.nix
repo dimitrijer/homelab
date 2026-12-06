@@ -9,6 +9,7 @@
 }:
 
 (import ./kubevirt.nix { inherit (pkgs) fetchurl; })
+// (import ./multus.nix { inherit (pkgs) fetchurl runCommand; })
 // (import ./snapshot-controller.nix { inherit (pkgs) fetchurl runCommand; })
 // (import ./piraeus.nix {
   inherit (pkgs) fetchurl lib writeText;

@@ -257,6 +257,7 @@ self: super: {
 └── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
     ├── default.nix            # merges the files below
     ├── kubevirt.nix           # KubeVirt + CDI
+    ├── multus.nix             # Multus + ovs-cni, VLAN networks lan98/lan99
     ├── snapshot-controller.nix# CSI snapshot CRDs + controller
     └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
 ```
@@ -890,6 +891,19 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
   so KubeVirt VMs can live-migrate). `linstor-snapshots` VolumeSnapshotClass.
 
 LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
+
+**Secondary networks** (`k8s/multus.nix`): Multus (thick plugin) wraps
+flannel, and ovs-cni attaches extra interfaces to `br0` with an access VLAN.
+NetworkAttachmentDefinitions `default/lan98` and `default/lan99` put a pod or
+VM on the same L2 networks as Ganeti instances (no IPAM: the guest
+configures its address, via cloud-init or the router's DHCP). Both are
+adapted to k3s' CNI dirs (`/var/lib/rancher/k3s/data/cni`,
+`/var/lib/rancher/k3s/agent/etc/cni/net.d`). Multus looks delegate plugins
+up inside its own pod, and k3s' plugins are symlinks into
+`/var/lib/rancher/k3s/data/<hash>/bin` and on into `/nix/store`, so the
+daemon mounts both read-only at the same paths; without them every pod fails
+to start with "failed to find plugin". Reserve the addresses KubeVirt VMs
+use in Ganeti's pools (`gnt-network modify --add-reserved-ips`).
 
 **KubeVirt** (`k8s/kubevirt.nix`): KubeVirt and CDI versions move together
 (CDI 1.67 with KubeVirt 1.10). `evictionStrategy: LiveMigrate`: drain a node
