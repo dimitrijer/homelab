@@ -263,7 +263,7 @@ self: super: {
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 └── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
     ├── default.nix            # merges the files below
-    ├── kubevirt.nix           # KubeVirt + CDI
+    ├── kubevirt.nix           # KubeVirt + CDI, `ganeti` VM preference
     ├── multus.nix             # Multus + ovs-cni, VLAN networks lan98/lan99
     ├── snapshot-controller.nix# CSI snapshot CRDs + controller
     └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
@@ -963,6 +963,38 @@ bandwidth (zero pages, multifd) and pauses the VM for the whole memory copy
 the nodes (`ganeti-node.nix`). Measure a migration with the
 source virt-launcher's "Migration info" log line (`Downtime:`,
 `MemoryBandwidth:`). A VMIM's `spec.addedNodeSelector` picks the target.
+
+**Ganeti-like VMs**: KubeVirt VMs are set up to look like Ganeti instances
+(cluster `kvm` hvparams: q35, `cpu_type=Skylake-Client-v3`,
+`disk_aio=threads`, `disk_cache=none`, VNC + USB tablet, NICs on br0 only).
+Cluster-wide in the KubeVirt CR: `cpuModel: Skylake-Client-v3` (not
+host-model, which adds vmx and ~30 host flags), no free page reporting,
+`maxHotplugRatio: 1` (no maxmem/NUMA node), QEMU's SMBIOS strings. Per VM,
+reference the `ganeti` VirtualMachineClusterPreference (1 socket x N cores,
+`io: threads`, USB tablet, no hotplug SCSI controller, no pod NIC) and set
+what a preference cannot:
+
+```yaml
+spec:
+  preference: { kind: VirtualMachineClusterPreference, name: ganeti }
+  template.spec:
+    domain.devices:
+      disks:      # Ganeti: serial = disk UUID; QEMU's default werror=enospc
+      - { name: root, serial: <name>-root, errorPolicy: enospace, disk: { bus: virtio } }
+      interfaces: # acpiIndex 1, 2, ... = Ganeti's acpi-index: guest sees eno1, eno2
+      - { name: lan99, bridge: {}, acpiIndex: 1 }
+    networks:
+    - { name: lan99, multus: { networkName: default/lan99 } }
+```
+
+Guest-visible differences that remain with the stock virt-launcher: machine
+type `pc-q35-rhel9.8.0` (no HPET, RHEL compat properties; Ganeti:
+`pc-q35-11.1`), SMBIOS family `KubeVirt` and no SMBIOS version, no parallel
+port or empty SATA CD-ROM, `vmport=off`, a different PCIe root-port layout,
+the guest-agent virtio-serial channel, libvirt's iTCO watchdog, NICs without
+an option ROM, and `discard=unmap` (deliberately: LINSTOR volumes are thin).
+`vm-test/migtest` is the reference VM; diff its `/proc/<pid>/cmdline` with a
+Ganeti instance's to check.
 
 ## Performance Tuning
 
