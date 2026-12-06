@@ -37,6 +37,12 @@ let
     {
       echo "node-ip: $CLUSTER_NODE_ADDRESS"
       echo "flannel-iface: ${cfg.flannelInterface}"
+      # containerd's device_ownership_from_security_context: block devices
+      # in a pod are owned by the pod's runAsUser/fsGroup instead of root.
+      # CDI's importer (UID 107) cannot open Block PVCs ("blockdev: cannot
+      # open /dev/cdi-block-volume: Permission denied") without it, and
+      # KubeVirt's non-root virt-launcher needs it for Block disks too.
+      echo "nonroot-devices: true"
       ${optionalString (cfg.tlsSans != [ ]) ''
       echo "tls-san:"
       ${concatMapStringsSep "\n" (san: ''echo "  - ${san}"'') cfg.tlsSans}
