@@ -190,6 +190,13 @@ in
           "net.ipv4.tcp_wmem" = "4096 65536 56623104";
           # Forwarding for Kubernetes pod and service traffic.
           "net.ipv4.ip_forward" = 1;
+          # Post-copy live migration (KubeVirt allowPostCopy, like Ganeti's
+          # migration_caps=postcopy-ram) needs userfaultfd in QEMU, which
+          # KubeVirt runs unprivileged; without this every KubeVirt migration
+          # fails ("Postcopy is not supported: Userfaultfd not available").
+          # Trade-off: any unprivileged process on the node (containers
+          # included) may use userfaultfd, a common kernel-exploit helper.
+          "vm.unprivileged_userfaultfd" = 1;
         };
         extraModulePackages = [
           (pkgs.drbd-kernel-module config.boot.kernelPackages) # DRBD 9.x

@@ -944,7 +944,10 @@ rebooting it, just as Ganeti instances are migrated off first.
 `migrations.bandwidthPerMigration: 200Mi` (leaves ~800 Mbit/s of the
 2.5 Gbit secondary network for DRBD): uncapped, QEMU overestimates its
 bandwidth (zero pages, multifd) and pauses the VM for the whole memory copy
-(~3.6 s instead of ~0.9 s for a 1 GiB guest on 1 Gbit). Measure a migration with the
+(~3.6 s instead of ~0.9 s for a 1 GiB guest on 1 Gbit). Post-copy is on
+(`allowPostCopy`, `completionTimeoutPerGiB: 5`, like Ganeti's
+`migration_caps=postcopy-ram`); it needs `vm.unprivileged_userfaultfd=1` on
+the nodes (`ganeti-node.nix`). Measure a migration with the
 source virt-launcher's "Migration info" log line (`Downtime:`,
 `MemoryBandwidth:`). A VMIM's `spec.addedNodeSelector` picks the target.
 

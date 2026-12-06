@@ -40,7 +40,23 @@ in
         # Migrations use the pod network, i.e. flannel over the 2.5 Gbit
         # secondary network (enp3s0), shared with DRBD replication of Ganeti
         # and LINSTOR: 200Mi (~1.7 Gbit/s) leaves ~800 Mbit/s for DRBD.
-        migrations.bandwidthPerMigration = "200Mi";
+        migrations = {
+          bandwidthPerMigration = "200Mi";
+          # Like Ganeti's migration_caps=postcopy-ram: a VM that dirties
+          # memory faster than it can be copied still migrates, by switching
+          # to post-copy (the guest runs on the target and pulls the remaining
+          # pages on demand). Needs vm.unprivileged_userfaultfd=1 on the nodes.
+          # A network failure during post-copy loses the VM.
+          allowPostCopy = true;
+          # KubeVirt switches to post-copy when the completion timeout expires
+          # (Ganeti: after 2 pre-copy passes). 5 s/GiB is about two passes at
+          # the bandwidth cap; idle VMs still finish in pre-copy before that.
+          # A 1 GiB guest rewriting 600 MiB nonstop went post-copy after
+          # ~12 s with a 176 ms pause. (Ganeti's migration_downtime=30 needs
+          # the MigrationDowntimeTuning feature gate here and did not shorten
+          # the pause, so KubeVirt's default stays.)
+          completionTimeoutPerGiB = 5;
+        };
       };
       # Move running VMs onto new virt-launcher versions by live migration.
       workloadUpdateStrategy.workloadUpdateMethods = [ "LiveMigrate" ];
