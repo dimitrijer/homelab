@@ -2,7 +2,11 @@
 # manifests (services.k3s.manifests). CDI minor versions are released in
 # lockstep with KubeVirt (CDI 1.67 <-> KubeVirt 1.10): bump them together
 # (versions.nix).
-{ fetchurl }:
+{ fetchurl, runCommand
+  # virt-launcher/: upstream's virt-launcher running qemu-minimal, preloaded
+  # into containerd on every node (services.k3s.images in ganeti-node.nix).
+, virt-launcher-homelab
+}:
 
 let
   versions = import ./versions.nix;
@@ -11,10 +15,30 @@ let
 in
 {
   # Upstream operator manifests (namespace, CRDs, RBAC, operator deployment).
-  kubevirt-operator.source = fetchurl {
-    url = "https://github.com/kubevirt/kubevirt/releases/download/${kubevirtVersion}/kubevirt-operator.yaml";
-    hash = "sha256-rTbr+KqyBsU44XRumsKVy3rEc0idwnuZpiJaF5Fem/I=";
-  };
+  # virt-operator deploys our virt-launcher image (VIRT_LAUNCHER_IMAGE)
+  # instead of quay.io/kubevirt/virt-launcher, so that VMs run the same QEMU
+  # as Ganeti instances. It is used for every VM's compute container and for
+  # virt-handler's node-labeller init container (CPU models / machine types
+  # come from the same QEMU). The image is never pulled: it is preloaded and
+  # the KubeVirt CR's imagePullPolicy is IfNotPresent.
+  kubevirt-operator.source = runCommand "kubevirt-operator-${kubevirtVersion}.yaml"
+    {
+      src = fetchurl {
+        url = "https://github.com/kubevirt/kubevirt/releases/download/${kubevirtVersion}/kubevirt-operator.yaml";
+        hash = "sha256-rTbr+KqyBsU44XRumsKVy3rEc0idwnuZpiJaF5Fem/I=";
+      };
+      envOld = ''
+        env:
+                - name: VIRT_OPERATOR_IMAGE'';
+      envNew = ''
+        env:
+                - name: VIRT_LAUNCHER_IMAGE
+                  value: ${virt-launcher-homelab.imageName}:${virt-launcher-homelab.imageTag}
+                - name: VIRT_OPERATOR_IMAGE'';
+    } ''
+    cp $src $out
+    substituteInPlace $out --replace-fail "$envOld" "$envNew"
+  '';
 
   kubevirt.content = {
     apiVersion = "kubevirt.io/v1";

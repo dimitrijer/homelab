@@ -139,6 +139,11 @@ in
         replicationAddresses = mapAttrs (_: node: node.secondaryAddress)
           config.virtualisation.ganeti.nodes;
       };
+      # KubeVirt's virt-launcher with this image's qemu-minimal (Ganeti's
+      # QEMU), imported into containerd by k3s at startup; virt-operator is
+      # pointed at it in k8s/kubevirt.nix. No registry: the image changes
+      # with the node image, i.e. with every nixpkgs bump.
+      services.k3s.images = [ pkgs.virt-launcher-homelab ];
 
       # DRBD resource/connection/disk states and statistics for Prometheus.
       services.drbd-reactor = {
