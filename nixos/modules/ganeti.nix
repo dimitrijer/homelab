@@ -4,6 +4,14 @@ with lib;
 
 let
   cfg = config.virtualisation.ganeti;
+
+  # IPv6 is not used on the nodes (networking.enableIPv6 = false), but
+  # systemd-networkd re-enables it, with link-local addresses, on every link
+  # it manages unless told otherwise.
+  noIPv6 = {
+    LinkLocalAddressing = "no";
+    IPv6AcceptRA = false;
+  };
 in
 {
   imports = [
@@ -210,16 +218,19 @@ in
         # Secondary (DRBD replication) interface
         networks."10-${cfg.secondaryInterface}" = {
           matchConfig.Name = cfg.secondaryInterface;
-          networkConfig = {
-            DHCP = "yes";
+          networkConfig = noIPv6 // {
+            DHCP = "ipv4";
             KeepConfiguration = "no";
           };
         };
+        # The uplink is a port of br0 and carries no addresses itself
+        # (networking.interfaces generates this unit; this only adds to it).
+        networks."40-${cfg.primaryInterface}".networkConfig = noIPv6;
         # Configuration for br0 (homelab bridge interface)
         networks."20-br0" = {
           matchConfig.Name = "br0";
-          networkConfig = {
-            DHCP = "yes";
+          networkConfig = noIPv6 // {
+            DHCP = "ipv4";
             KeepConfiguration = "no";
             # The ~domain below makes br0 a routing-only DNS link, which
             # resolved does not use as the default route: everything outside

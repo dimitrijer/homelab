@@ -119,6 +119,13 @@ VMs use Ganeti-managed networking: OVS on `br0`, usually with a VLAN tag
 
 Serial console on all physical nodes: `ttyS1` at 19200 baud (Serial over LAN).
 
+IPv6 is off on the nodes: kernel parameter `ipv6.disable_ipv6=1` (the only
+way to make it the default in new network namespaces, i.e. pods) plus
+`LinkLocalAddressing=no` / `DHCP=ipv4` on the networkd links. Pods with
+IPv6 broke KubeVirt live migration: the target pod's lan98/lan99 interface
+carries the VM's MAC and its IPv6 DAD/MLD frames moved that MAC on the
+switch before the switchover (0.5-8 s of lost traffic).
+
 ### Storage Layout
 
 - **VG pool_gnt**: Ganeti VM storage (NVMe SSD /dev/nvme0n1), shared with:

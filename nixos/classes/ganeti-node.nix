@@ -176,6 +176,17 @@ in
         kernelParams = [
           "console=tty0"
           "console=ttyS1,19200" # serial over LAN
+          # IPv6 off by default on every interface, in the host and in every
+          # network namespace (each pod gets default.disable_ipv6 from this
+          # parameter; no sysctl can change that for new namespaces). The
+          # IPv6 module stays loaded (unlike ipv6.disable=1). Without it a
+          # KubeVirt migration target pod, whose lan98/lan99 interface ovs-cni
+          # creates with the VM's own MAC, sends IPv6 DAD/MLD frames from that
+          # MAC while it is being prepared: the switch moves the MAC to the
+          # target node and the still-running VM loses its traffic until the
+          # switchover (0.5-8 s gaps). networkd keeps it off on the host links
+          # too (LinkLocalAddressing=no in the Ganeti module).
+          "ipv6.disable_ipv6=1"
         ];
 
         # TCP optimizations from https://linbit.com/blog/independent-performance-testing-of-drbd-by-e4/.
