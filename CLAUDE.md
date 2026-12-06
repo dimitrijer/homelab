@@ -544,6 +544,12 @@ Changes require rebuilding and deploying ganeti-node image, then rebooting all p
    the LINSTOR satellite) then uses the `drbd2` family, so its drbd-utils
    must be >= 9.36 (check the piraeus-server image when bumping Piraeus).
 
+   Local DRBD patches (re-check on every bump whether upstream has them):
+   `drbd-9.3.3-compat84-forget-node-id.patch` and
+   `drbd-9.3.5-diskless-primary-accept-newer-peer-uuids.patch` (refused
+   promotions after a live migration between diskless nodes; the patch
+   header has the analysis and a repro).
+
 2. If Ganeti needs changes, update `ganeti/ganeti-3.1-drbd-compat.patch`
 
 3. Rebuild Ganeti to verify compatibility:

@@ -21,6 +21,12 @@ in
       # the last connection is removed, so that pairing with a new
       # peer (gnt-instance replace-disks) can re-arbitrate node ids.
       ./drbd-9.3.3-compat84-forget-node-id.patch
+      # With allow-two-primaries, a diskless Primary drops UUIDs that moved
+      # past its exposed generation (another diskless Primary minted them
+      # during a live migration) and later refuses a current peer's
+      # promotion ("Refusing promotion, peer's data is older than ...").
+      # Not upstream yet; see the patch for the analysis and a repro.
+      ./drbd-9.3.5-diskless-primary-accept-newer-peer-uuids.patch
     ];
     preConfigure = ''
       ${oldAttrs.preConfigure or ""}
