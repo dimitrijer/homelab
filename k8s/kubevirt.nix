@@ -30,6 +30,15 @@ in
         # live-migrates its VMs instead of shutting them down. Needs RWX
         # disks, i.e. the linstor-vm StorageClass.
         evictionStrategy = "LiveMigrate";
+        # Without a cap QEMU's bandwidth estimate is wildly inflated early in
+        # a (multifd, 8 streams) migration: zero pages go out almost for free,
+        # so it measured ~27 Gbit/s on the 1 Gbit uplink, concluded the rest
+        # would fit into the 300 ms downtime budget, paused the VM right away
+        # and copied all of its memory while paused (3.6-3.9 s downtime for a
+        # 1 GiB guest). Capped just below the link speed the estimate stays
+        # realistic, pre-copy does its job and downtime drops to ~0.9 s.
+        # Migration traffic uses the pod network (flannel over br0).
+        migrations.bandwidthPerMigration = "100Mi";
       };
       # Move running VMs onto new virt-launcher versions by live migration.
       workloadUpdateStrategy.workloadUpdateMethods = [ "LiveMigrate" ];

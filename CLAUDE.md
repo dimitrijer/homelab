@@ -938,6 +938,11 @@ use in Ganeti's pools (`gnt-network modify --add-reserved-ips`).
 (CDI 1.67 with KubeVirt 1.10). `evictionStrategy: LiveMigrate`: drain a node
 (`kubectl drain --ignore-daemonsets --delete-emptydir-data <node>`) before
 rebooting it, just as Ganeti instances are migrated off first.
+`migrations.bandwidthPerMigration: 100Mi`: uncapped, QEMU overestimates its
+bandwidth (zero pages, multifd) and pauses the VM for the whole memory copy
+(~3.6 s instead of ~0.9 s for a 1 GiB guest). Measure a migration with the
+source virt-launcher's "Migration info" log line (`Downtime:`,
+`MemoryBandwidth:`). A VMIM's `spec.addedNodeSelector` picks the target.
 
 ## Performance Tuning
 
