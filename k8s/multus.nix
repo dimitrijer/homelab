@@ -95,6 +95,28 @@ in
                     - name: KUBE_FEATURE_WatchListClient
                       value: "false"
                     - name: MULTUS_NODE_NAME'';
+      # Delegate plugins (flannel, ovs, ...) run as children of the daemon,
+      # chrooted to the host but in the daemon's container cgroup, so they
+      # count against its memory limit. Upstream's 50Mi/100m is enough for one
+      # pod at a time; after a full-cluster boot each node sets up dozens of
+      # sandboxes at once, the daemon was OOM-killed (memcg) mid-request,
+      # in-flight CNI calls hung until the kubelet's timeouts, the node went
+      # NotReady ("container runtime is down") and CoreDNS/CSI never started.
+      resourcesOld = ''
+        resources:
+                    requests:
+                      cpu: "100m"
+                      memory: "50Mi"
+                    limits:
+                      cpu: "100m"
+                      memory: "50Mi"'';
+      resourcesNew = ''
+        resources:
+                    requests:
+                      cpu: "100m"
+                      memory: "100Mi"
+                    limits:
+                      memory: "1Gi"'';
       volumesOld = ''
         volumes:
                 - name: cni'';
@@ -117,6 +139,7 @@ in
       --replace-fail "$daemonCniMountOld" "$daemonCniMountNew" \
       --replace-fail "$volumesOld" "$volumesNew" \
       --replace-fail "$envOld" "$envNew" \
+      --replace-fail "$resourcesOld" "$resourcesNew" \
       --replace-fail "path: /opt/cni/bin" "path: ${k3sCniBinDir}" \
       --replace-fail "path: /etc/cni/net.d" "path: ${k3sCniConfDir}"
   '';
