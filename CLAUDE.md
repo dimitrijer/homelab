@@ -889,6 +889,16 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
 - StorageClasses: `linstor-r2` (default; 2 replicas + diskless tie-breaker)
   and `linstor-vm` (adds `allow-two-primaries`; use with RWX `Block` PVCs
   so KubeVirt VMs can live-migrate). `linstor-snapshots` VolumeSnapshotClass.
+- `linstor-vm` disks follow their VM (`DrbdOptions/auto-diskful=10`,
+  `auto-diskful-allow-cleanup`): a VM may run on a node without a replica
+  (diskless, over the DRBD network); after 10 minutes there LINSTOR adds a
+  local replica, resyncs it and drops an unused one. VMs are not pinned to
+  replica nodes, so they never block on scheduling.
+- StorageClass parameters are immutable: to change them, delete the
+  StorageClass first (existing PVCs are unaffected), otherwise k3s' apply
+  fails and it re-applies every manifest every 15 s. LINSTOR CSI keeps an
+  SC's properties on resource group `sc-<uuid>`; set new properties there
+  too (`linstor rg set-property`) so existing volumes inherit them.
 
 LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
 
