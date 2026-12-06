@@ -49,7 +49,18 @@ in
     apiVersion = "piraeus.io/v1";
     kind = "LinstorCluster";
     metadata.name = "linstorcluster";
-    spec = { };
+    # The released ha-controller (v1.3.4) bundles drbd-utils 9.34.3. Our
+    # DRBD module serves the 8.4 netlink family for Ganeti and so reports
+    # "version: 8.4.11 ... core: 9.3.5"; drbd-utils < 9.36 takes that for a
+    # genuine DRBD 8.4, hands every command to drbdsetup-84, and
+    # "drbdsetup status --json" fails (exit 20), crash-looping the agent.
+    # Pin a development build with drbd-utils 9.36.1 (by digest, tag
+    # sha-16b6c96, 2026-12-01) until a release ships drbd-utils >= 9.36;
+    # then drop this override.
+    spec.highAvailabilityController.podTemplate.spec.containers = [{
+      name = "ha-controller";
+      image = "quay.io/piraeusdatastore/piraeus-ha-controller@sha256:4ba41bf7d97c5fe3fe60701a13ee77bf3467066ffbe4f7d14d740de82dc9f21e";
+    }];
   };
 
   piraeus-lvm-config.content = {
