@@ -79,6 +79,22 @@ in
                     - name: nix-store
                       mountPath: /nix/store
                       readOnly: true'';
+      # Multus looks pods up in an informer cache and falls back to live API
+      # queries, which its client throttles (a few QPS). After all nodes
+      # rebooted, client-go's streaming "watch-list" initial sync never got
+      # its end-of-initial-events bookmark from the busy API server, so the
+      # cache never synced, every CNI ADD/DEL queued behind throttled queries
+      # for up to a minute, exceeded the kubelet's 2 min CRI timeout and was
+      # retried: CoreDNS and the LINSTOR CSI pods stayed down for good. Use the
+      # classic LIST+WATCH initial sync instead.
+      envOld = ''
+        env:
+                    - name: MULTUS_NODE_NAME'';
+      envNew = ''
+        env:
+                    - name: KUBE_FEATURE_WatchListClient
+                      value: "false"
+                    - name: MULTUS_NODE_NAME'';
       volumesOld = ''
         volumes:
                 - name: cni'';
@@ -100,6 +116,7 @@ in
             "binDir": "${k3sCniBinDir}",' \
       --replace-fail "$daemonCniMountOld" "$daemonCniMountNew" \
       --replace-fail "$volumesOld" "$volumesNew" \
+      --replace-fail "$envOld" "$envNew" \
       --replace-fail "path: /opt/cni/bin" "path: ${k3sCniBinDir}" \
       --replace-fail "path: /etc/cni/net.d" "path: ${k3sCniConfDir}"
   '';
