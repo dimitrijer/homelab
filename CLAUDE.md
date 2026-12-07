@@ -270,7 +270,9 @@ self: super: {
     ├── kubevirt.nix           # KubeVirt + CDI, `ganeti` VM preference
     ├── multus.nix             # Multus + ovs-cni, VLAN networks lan98/lan99
     ├── snapshot-controller.nix# CSI snapshot CRDs + controller
-    └── piraeus.nix            # Piraeus operator, satellites, StorageClasses
+    ├── piraeus.nix            # Piraeus operator, satellites, StorageClasses
+    └── vms/
+        └── default.nix        # KubeVirt VMs (namespace `vms`), e.g. navidrome
 ```
 
 ## Critical Dependencies and Constraints
@@ -1021,6 +1023,39 @@ keys on the boot server, the First-Boot RAM Floor, and
 `homelab.provision_disks=true` on the first boot (from the iPXE prompt via
 `virtctl vnc`). `vm-test/pxetest` (halted) is a test VM that stops at the
 missing `by-mac` entry.
+
+**VM definitions** (`k8s/vms/`, namespace `vms`): `mkVm { name; cores;
+memory; mac; network; diskSize; diskSerial; uuid; }` renders a Ganeti-like
+netboot VM (the settings above) and its disk PVC `<name>-root`; k3s applies
+them on every boot. Test VMs (`vm-test`: `migtest`, `pxetest`) are not
+checked in. Never remove a VM's entry to retire it (k3s may prune what
+disappears from a manifest, and `linstor-vm` deletes the volume with the
+PVC): delete the VM explicitly. Set a production disk's PV to
+`persistentVolumeReclaimPolicy: Retain` once it is bound. After editing,
+`kubectl diff -f` the rendered files (`nix-build -A k8s-manifests`) against
+the cluster before the next boot applies them.
+
+Moving a Ganeti instance to KubeVirt (done for navidrome):
+1. `gnt-instance shutdown <name>` and `gnt-instance activate-disks <name>`:
+   the disk is `/dev/drbdN` on the primary node.
+2. Add the VM to `k8s/vms/` with the instance's MAC, vCPUs, memory, VLAN,
+   disk size, disk serial (`gnt-instance info`: disk/0 UUID, first 20
+   characters) and instance UUID, so DHCP, `by-mac`, keys and the guest's
+   view stay the same. Apply only the PVC first.
+3. Copy the disk with a privileged Job on the primary node: hostPath
+   `/dev/drbdN` (`type: BlockDevice`) as the source, the PVC as a
+   `volumeDevice`, `dd bs=4M conv=sparse,fsync`, then compare `sha256sum`
+   of both (the virt-launcher image is preloaded and has coreutils:
+   `imagePullPolicy: Never`). Pin the Job with a `nodeSelector`, not
+   `nodeName`: `nodeName` skips the scheduler, so a `WaitForFirstConsumer`
+   PVC never binds. 20 GiB (6.5 GB of data) took ~5 min plus ~4 min of
+   checksums.
+4. Delete the Job (its pod holds the RWX volume), `gnt-instance
+   deactivate-disks <name>`, apply the VM. Netboot to SSH took ~40 s.
+5. Keep the Ganeti instance `ADMIN_down` as a fallback (never start both:
+   same MAC, diverging disks). To retire it: `gnt-instance remove <name>`,
+   then `gnt-network modify <net> --add-reserved-ips <ip>` so Ganeti does not
+   hand the address out again.
 
 **Same QEMU as Ganeti** (`virt-launcher/`): virt-operator deploys
 `pkgs.virt-launcher-homelab` instead of quay.io's virt-launcher
