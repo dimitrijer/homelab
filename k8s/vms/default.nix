@@ -126,3 +126,27 @@ in
   diskSerial = "9244cc99-bb21-4e9a-8";
   uuid = "c1a267d6-6923-47be-bf0e-28b0c532159a";
 }
+
+# Moved from Ganeti on 2026-12-07.
+// mkVm {
+  name = "uptime-kuma";
+  cores = 2;
+  memory = "2Gi";
+  mac = "aa:00:00:0e:ce:3a";
+  network = "lan98";
+  diskSize = "10Gi";
+  diskSerial = "61e5c6e7-b1db-4565-b";
+  uuid = "39af8ccf-7148-46db-9325-7604bf62f9bc";
+}
+
+# Moved from Ganeti on 2026-12-07. DNS (port 53) for the LAN.
+// mkVm {
+  name = "adguard-home";
+  cores = 2;
+  memory = "1Gi";
+  mac = "aa:00:00:8b:f4:00";
+  network = "lan98";
+  diskSize = "10Gi";
+  diskSerial = "1470511b-2411-46da-8";
+  uuid = "e5dd66f1-054d-4a1a-8746-f53a39935b03";
+}
