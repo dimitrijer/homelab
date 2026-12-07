@@ -910,8 +910,21 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
   3366/3367 in the host network (open in the firewall: the controller
   connects to them from whichever node it runs on).
 - StorageClasses: `linstor-r2` (default; 2 replicas + diskless tie-breaker)
-  and `linstor-vm` (adds `allow-two-primaries`; use with RWX `Block` PVCs
-  so KubeVirt VMs can live-migrate). `linstor-snapshots` VolumeSnapshotClass.
+  and `linstor-vm` (use with RWX `Block` PVCs so KubeVirt VMs can
+  live-migrate). `linstor-snapshots` VolumeSnapshotClass. Do not set
+  `allow-two-primaries` on a class: linstor-csi has LINSTOR enable it on an
+  RWX block volume only while it is attached on two nodes (a live
+  migration) and drop it ~10 s after, as Ganeti does.
+- DRBD options as in Ganeti: the `LinstorCluster` CR sets controller-level
+  `DrbdOptions/...` properties (inherited by every resource, applied live)
+  mirroring the Ganeti cluster's DRBD disk parameters (`gnt-cluster info`:
+  `net-custom` buffers, `c-*` resync controller) and the split-brain
+  policies Ganeti hardcodes. Ganeti's `c-fill-target`/`c-max-rate` exceed
+  DRBD's ranges (sector/KiB units); LINSTOR gets DRBD's maxima instead.
+  Check with `drbdsetup show <res> --show-defaults` on a Ganeti (`resourceN`)
+  and a LINSTOR (`pvc-...`) resource. Deliberately different: quorum +
+  tie-breaker, auto-promote, Piraeus' `suspend-io`/`force-secondary`/
+  `retry-connect`, internal metadata on thin LVs, HMAC/verify algorithms.
 - `linstor-vm` disks follow their VM (`DrbdOptions/auto-diskful=10`,
   `auto-diskful-allow-cleanup`): a VM may run on a node without a replica
   (diskless, over the DRBD network); after 10 minutes there LINSTOR adds a
@@ -994,6 +1007,21 @@ spec:
     - { name: lan99, multus: { networkName: default/lan99 } }
 ```
 
+**PXE-booted (netboot) VMs** like the Ganeti service VMs: give the disk
+`bootOrder: 1` and the NIC `bootOrder: 2`. KubeVirt only keeps a NIC's
+option ROM (qemu-minimal's `efi-virtio.rom`, iPXE, as in Ganeti) when the
+interface has a `bootOrder`; with one, libvirt passes `-boot strict=on`, so
+the disk needs one too. As on Ganeti, SeaBIOS finds no boot sector on the
+disk (empty, or an LVM PV after disko) and falls back to the NIC: iPXE ->
+DHCP on lan98/lan99 -> the router's menu -> `by-mac/<mac>/ipxe`. The disk is
+a blank DataVolume (`source: { blank: {} }`, `linstor-vm`, RWX `Block`); it
+is `/dev/vda` for the class's disko layout. Everything else is set up as for
+a Ganeti VM: the `by-mac` symlink, DHCP reservation and `{hostname}.tar.gz`
+keys on the boot server, the First-Boot RAM Floor, and
+`homelab.provision_disks=true` on the first boot (from the iPXE prompt via
+`virtctl vnc`). `vm-test/pxetest` (halted) is a test VM that stops at the
+missing `by-mac` entry.
+
 **Same QEMU as Ganeti** (`virt-launcher/`): virt-operator deploys
 `pkgs.virt-launcher-homelab` instead of quay.io's virt-launcher
 (`VIRT_LAUNCHER_IMAGE`, patched into `kubevirt-operator.yaml`). It is
@@ -1022,7 +1050,8 @@ Consequences:
 Guest-visible differences that remain: SMBIOS family `KubeVirt` (KubeVirt
 fills it in), no parallel port or empty SATA CD-ROM, `vmport=off`, a
 different PCIe root-port layout, the guest-agent virtio-serial channel,
-libvirt's iTCO watchdog action, NICs without an option ROM, and
+libvirt's iTCO watchdog action, no NIC option ROM unless the NIC has a
+`bootOrder`, and
 `discard=unmap` (deliberately: LINSTOR volumes are thin). Not guest-visible:
 QEMU runs non-root and sandboxed under libvirt. `vm-test/migtest` is the
 reference VM; diff its `/proc/<pid>/cmdline` with a Ganeti instance's to
