@@ -857,9 +857,10 @@ a VLAN tag). OVS is the stock nixpkgs `openvswitch` through the nixpkgs
 
 The nodes used to run OVN (northd on dalet, ovn-controller everywhere) with
 ovn-bgp-agent and FRR advertising OVN networks to the router. All of that is
-gone; only Ganeti's OVN patch remains. Leftovers in the running cluster: the
-`ovn`, `ovn-provider` and `ovn-provider-vlan95` Ganeti networks, the cluster
-hvparam `ovn_nb_connection`, and `br-int` in the OVS database.
+gone; only Ganeti's OVN patch remains (its `ovn_*` nicparams and the `kvm`
+hvparam `ovn_nb_connection` exist, all empty). The running cluster has been
+cleaned up: no OVN Ganeti networks, no `br-int`, and no `ovn-*` keys in the
+OVS `Open_vSwitch` external_ids.
 
 ## Kubernetes (k3s), KubeVirt and Piraeus
 
