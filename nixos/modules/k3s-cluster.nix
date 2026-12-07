@@ -239,9 +239,11 @@ in
 
     environment.variables.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
 
-    # The admin kubeconfig is root-only, so `kubectl` for anyone else goes
-    # through sudo (passwordless for wheel). Shadows the k3s package's own
-    # kubectl, which would fail to read the kubeconfig as a normal user.
+    # The admin kubeconfig is root-only, so `kubectl` and `virtctl` for
+    # anyone else go through sudo (passwordless for wheel). The kubectl
+    # wrapper shadows the k3s package's own kubectl, which would fail to read
+    # the kubeconfig as a normal user. virtctl has no k3s default, and sudo
+    # drops KUBECONFIG, so its wrapper passes it explicitly.
     environment.systemPackages = [
       (hiPrio (pkgs.writeShellScriptBin "kubectl" ''
         if [ "$(id -u)" = 0 ]; then
@@ -249,6 +251,14 @@ in
         fi
         exec /run/wrappers/bin/sudo ${config.services.k3s.package}/bin/k3s kubectl "$@"
       ''))
+      (pkgs.writeShellScriptBin "virtctl" ''
+        if [ "$(id -u)" = 0 ]; then
+          exec ${pkgs.virtctl}/bin/virtctl "$@"
+        fi
+        exec /run/wrappers/bin/sudo ${pkgs.coreutils}/bin/env \
+          KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
+          ${pkgs.virtctl}/bin/virtctl "$@"
+      '')
     ];
   };
 }

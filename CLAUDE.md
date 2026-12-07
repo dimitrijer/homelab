@@ -264,6 +264,8 @@ self: super: {
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 ├── virt-launcher/
 │   └── default.nix            # KubeVirt virt-launcher image running qemu-minimal
+├── virtctl/
+│   └── default.nix            # virtctl release binary at the KubeVirt version
 └── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
     ├── default.nix            # merges the files below
     ├── versions.nix           # KubeVirt/CDI versions (shared with virt-launcher/)
@@ -880,7 +882,8 @@ generator; resource names, minors and ports do not overlap).
   tunnel endpoints 10.1.97.x), so pod traffic between nodes, KubeVirt live
   migrations included, shares the DRBD link; the node IP stays on `br0`.
   traefik, servicelb and local-storage
-  are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only).
+  are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only;
+  the `kubectl` and `virtctl` wrappers go through sudo for other users).
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
   with just the `~homelab.tel` routing domain the file has no nameserver and
@@ -1076,8 +1079,9 @@ Consequences:
 - Live migration only works between launchers whose QEMU knows the VM's
   machine type: a QEMU bump keeps older `pc-q35-*` versions, so running VMs
   migrate; a VM keeps its machine version until restarted.
-- Bumping KubeVirt: update `k8s/versions.nix` and the virt-launcher
-  `imageDigest`/`hash` in `virt-launcher/default.nix` together.
+- Bumping KubeVirt: update `k8s/versions.nix`, the virt-launcher
+  `imageDigest`/`hash` in `virt-launcher/default.nix` and the virtctl
+  `hash` in `virtctl/default.nix` together.
 - Quick check of a new image without the cluster:
   `podman load < $(nix-build -A virt-launcher-homelab)`, then run
   `virtlogd -d; virtqemud -d; virsh domcapabilities --machine q35` in it

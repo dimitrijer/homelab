@@ -20,6 +20,9 @@ self: super: {
   # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU).
   virt-launcher-homelab = self.callPackage ../../virt-launcher { };
 
+  # virtctl matching the deployed KubeVirt (upstream release binary).
+  virtctl = self.callPackage ../../virtctl { };
+
   # atticd with a configurable database pool (`database.max-connections`,
   # default 32). Upstream hard-codes sqlx's default of 10, which concurrent
   # pushes exhaust, failing lookups with HTTP 500.
