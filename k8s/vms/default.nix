@@ -102,3 +102,15 @@ in
   diskSerial = "74cee2bf-8d13-423a-a";
   uuid = "0cbd2419-59ee-45af-9a27-0678e1f41bb8";
 }
+
+# Moved from Ganeti on 2026-12-07.
+// mkVm {
+  name = "calibre-web";
+  cores = 2;
+  memory = "1Gi";
+  mac = "aa:00:00:23:b9:82";
+  network = "lan99";
+  diskSize = "10Gi";
+  diskSerial = "92dec509-edc4-4cd4-9";
+  uuid = "df68dbce-aa52-4aee-8de6-cbf881a82c1e";
+}

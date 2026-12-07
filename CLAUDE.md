@@ -1065,6 +1065,11 @@ Moving a Ganeti instance to KubeVirt (done for navidrome):
    checksums.
 4. Delete the Job (its pod holds the RWX volume), `gnt-instance
    deactivate-disks <name>`, apply the VM. Netboot to SSH took ~40 s.
+   Then run `sudo fstrim -av` in the guest: the copy (and any later replica
+   move) allocates blocks of deleted files too, and KubeVirt passes discards
+   through to the thin LVs of both replicas (Ganeti's `discard=ignore` did
+   not). navidrome went from ~10 to 2.8 GiB per replica, calibre-web from
+   4.3 to 2.5 GiB. The guests' weekly `fstrim.timer` keeps it that way.
 5. Keep the Ganeti instance `ADMIN_down` as a fallback (never start both:
    same MAC, diverging disks). To retire it: `gnt-instance remove <name>`,
    then `gnt-network modify <net> --add-reserved-ips <ip>` so Ganeti does not
