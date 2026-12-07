@@ -150,3 +150,15 @@ in
   diskSerial = "1470511b-2411-46da-8";
   uuid = "e5dd66f1-054d-4a1a-8746-f53a39935b03";
 }
+
+# Moved from Ganeti on 2026-12-07. Media library on its disk (/var).
+// mkVm {
+  name = "jellyfin";
+  cores = 2;
+  memory = "4Gi";
+  mac = "aa:00:00:c8:99:07";
+  network = "lan99";
+  diskSize = "30Gi";
+  diskSerial = "b1fab2a4-5a93-4292-9";
+  uuid = "6cc22ff9-15e4-4f9a-b174-81df67175dac";
+}
