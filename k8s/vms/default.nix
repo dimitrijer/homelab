@@ -1,0 +1,104 @@
+# KubeVirt VMs, applied by k3s like the other add-ons (re-applied on every
+# boot). Each VM is a Ganeti-like netboot VM (CLAUDE.md, "Ganeti-like VMs"
+# and "PXE-booted VMs"): the `ganeti` preference, disk boot order 1 and NIC
+# boot order 2, so it netboots its NixOS class through the NIC's iPXE ROM
+# exactly like a Ganeti instance.
+#
+# Each VM gets a disk PVC (`<name>-root`, linstor-vm, RWX Block). Never drop
+# a VM's entry (or its disk) from here to retire it: k3s may prune objects
+# that disappear from a manifest, and linstor-vm deletes the volume with the
+# PVC. Delete a retired VM explicitly; production disks' PVs are also set to
+# `persistentVolumeReclaimPolicy: Retain`.
+#
+# Rendered as JSON (valid YAML): YAML 1.1 reads an unquoted all-digit MAC
+# (12:34:56:...) as a base-60 integer.
+{ writeText }:
+
+let
+  namespace = "vms";
+
+  toManifest = name: obj: { source = writeText "${name}.yaml" (builtins.toJSON obj); };
+
+  mkVm =
+    { name
+    , cores
+    , memory                 # guest memory, e.g. "1Gi"
+    , mac                    # keeps the DHCP reservation, by-mac link, keys
+    , network                # Multus network: "lan98" or "lan99"
+    , diskSize               # e.g. "20Gi"; at least the old disk's size
+    , diskSerial ? "${name}-root"  # Ganeti: first 20 chars of the disk UUID
+    , uuid ? null            # SMBIOS UUID (Ganeti: instance UUID)
+    }: {
+      "vm-${name}-disk" = toManifest "vm-${name}-disk" {
+        apiVersion = "v1";
+        kind = "PersistentVolumeClaim";
+        metadata = { name = "${name}-root"; inherit namespace; };
+        spec = {
+          accessModes = [ "ReadWriteMany" ];
+          volumeMode = "Block";
+          storageClassName = "linstor-vm";
+          resources.requests.storage = diskSize;
+        };
+      };
+
+      "vm-${name}" = toManifest "vm-${name}" {
+        apiVersion = "kubevirt.io/v1";
+        kind = "VirtualMachine";
+        metadata = { inherit name namespace; };
+        spec = {
+          runStrategy = "Always";
+          preference = { kind = "VirtualMachineClusterPreference"; name = "ganeti"; };
+          template = {
+            metadata.labels."kubevirt.io/vm" = name;
+            spec = {
+              architecture = "amd64";
+              domain = {
+                cpu = { inherit cores; };
+                memory.guest = memory;
+                resources = { };
+                firmware = if uuid == null then { } else { inherit uuid; };
+                devices = {
+                  disks = [{
+                    name = "root";
+                    serial = diskSerial;
+                    errorPolicy = "enospace";
+                    bootOrder = 1;
+                    disk.bus = "virtio";
+                  }];
+                  interfaces = [{
+                    name = network;
+                    bridge = { };
+                    macAddress = mac;
+                    acpiIndex = 1;
+                    bootOrder = 2;
+                  }];
+                };
+              };
+              networks = [{ name = network; multus.networkName = "default/${network}"; }];
+              volumes = [{ name = "root"; persistentVolumeClaim.claimName = "${name}-root"; }];
+            };
+          };
+        };
+      };
+    };
+in
+{
+  vms-namespace = toManifest "vms-namespace" {
+    apiVersion = "v1";
+    kind = "Namespace";
+    metadata.name = namespace;
+  };
+}
+
+# Moved from Ganeti on 2026-12-07 (Ganeti instance UUID, disk/0 serial and
+# MAC kept).
+// mkVm {
+  name = "navidrome";
+  cores = 2;
+  memory = "1Gi";
+  mac = "aa:00:00:00:74:87";
+  network = "lan99";
+  diskSize = "20Gi";
+  diskSerial = "74cee2bf-8d13-423a-a";
+  uuid = "0cbd2419-59ee-45af-9a27-0678e1f41bb8";
+}

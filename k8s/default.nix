@@ -15,3 +15,4 @@
   inherit (pkgs) fetchurl lib writeText;
   inherit replicationAddresses;
 })
+// (import ./vms { inherit (pkgs) writeText; })
