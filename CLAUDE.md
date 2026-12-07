@@ -335,17 +335,26 @@ inputs (PATH of the wrapped daemons), so bumping them does rebuild Ganeti.
 
 ### LVM and DRBD Interaction
 
-Physical nodes must filter DRBD devices from LVM scanning to prevent corruption:
+Physical nodes must filter DRBD and loop devices from LVM scanning to prevent corruption:
 
 ```nix
 environment.etc."/lvm/lvm.conf".text = lib.mkForce ''
   devices {
-    filter = ["r|/dev/drbd[0-9]+|"]
+    filter = ["r|/dev/drbd[0-9]+|", "r|/dev/loop[0-9]+|"]
   }
 '';
 ```
 
 This is set in `nixos/classes/ganeti-node.nix`. Do NOT remove or modify without understanding implications.
+
+The loop rule is for KubeVirt: kubelet attaches every block PVC to a loop
+device on the pod's node. Without it the host auto-activated a running
+guest's VG (`pool_state`) through that loop device; the active LVs kept the
+loop device busy, so the virt-launcher pod hung in Terminating on VM stop
+(`UnmapBlockVolume failed ... target is busy`). If that shows up again:
+`for d in /sys/block/loop*/holders/*; do cat $d/dm/name; done` on the node,
+then `vgchange -an <guest vg>`. Check the filter with
+`pvscan --cache -aay /dev/loopN` ("rejected by filter config").
 
 Because that `lvm.conf` is forced, it also spells out the
 `thin-provisioning-tools` binaries (`thin_check` etc.). Without them LVM

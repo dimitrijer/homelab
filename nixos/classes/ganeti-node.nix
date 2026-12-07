@@ -403,12 +403,19 @@ in
       # volumes etc.
       # (see https://docs.ganeti.org/docs/ganeti/3.0/html/install.html#id24).
       #
+      # Loop devices are rejected for the same reason: kubelet attaches every
+      # block PVC (KubeVirt VM disks) to a loop device on the node running the
+      # pod. Without this rule the host auto-activates the guest's own VG
+      # (pool_state on every netbooted VM) through it, which keeps the loop
+      # device busy, so the pod never finishes terminating on VM stop or
+      # migration, and the host holds the LVs of a running guest.
+      #
       # Because this is forced, the thin-provisioning-tools paths that
       # services.lvm.boot.thin would add are spelled out here: without
       # thin_check, LVM refuses to activate the LINSTOR thin pool.
       environment.etc."/lvm/lvm.conf".text = mkForce ''
         devices {
-          filter = ["r|/dev/drbd[0-9]+|"]
+          filter = ["r|/dev/drbd[0-9]+|", "r|/dev/loop[0-9]+|"]
         }
         global {
         ${concatMapStringsSep "\n"
