@@ -963,7 +963,7 @@ says 2, and `auto-diskful-allow-cleanup` trims it back after the next
 toggle. To move an existing VM to 3 copies, copy its disk into a new
 `linstor-vm-r3` volume (CDI DataVolume with the old PVC as source), or raise
 the count for every volume of a class (`linstor rg modify sc-<uuid>
---place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 25G thin pools:
+--place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 44G thin pools:
 each replica costs space on one more node.
 
 Diskless members: a `Diskless` resource with flag `TIE_BREAKER` holds no

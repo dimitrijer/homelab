@@ -9,12 +9,18 @@ let
   vgHost = "pool_host";
   # LVM thin pool in the Ganeti VG backing the LINSTOR (Piraeus) storage pool.
   # Created by provision-linstor-thinpool.service if missing; grow it online
-  # with `lvextend -L +<n>G pool_gnt/linstor_thin` (LINSTOR picks it up).
-  # The size must fit the node with the least free space in pool_gnt (dalet,
-  # ~26G after the nix-builder instances were removed, 2026-12); grow it as
-  # Ganeti instances move to KubeVirt.
+  # on every node to the same size with `lvextend -L <n>G
+  # pool_gnt/linstor_thin` (LINSTOR picks it up), and the metadata with
+  # `lvextend --poolmetadatasize <m>M` (the pmspare LV follows). The size must
+  # fit the node with the least free space in pool_gnt (dalet: 25G -> 44G on
+  # 2026-12-07, 2.4G left, after navidrome, calibre-web, paperless,
+  # uptime-kuma and adguard-home moved to KubeVirt); grow it as more Ganeti
+  # instances move. Keep these in sync with the live pools.
   linstorThinPool = "linstor_thin";
-  linstorThinPoolSize = "25G";
+  linstorThinPoolSize = "44G";
+  # LVM's default for 44G would be ~44M; at 25G with ~8G of data the old 28M
+  # was already 19% used.
+  linstorThinPoolMetadataSize = "128M";
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
   # `passwordHash` is the HA1 digest stored in the RAPI users file (written as
@@ -260,6 +266,7 @@ in
           else
             echo "Creating thin pool ${vgGaneti}/${linstorThinPool} (${linstorThinPoolSize})..."
             lvcreate --yes --type thin-pool -L ${linstorThinPoolSize} \
+              --poolmetadatasize ${linstorThinPoolMetadataSize} \
               -n ${linstorThinPool} ${vgGaneti}
           fi
           lvchange -a y "${vgGaneti}/${linstorThinPool}"
