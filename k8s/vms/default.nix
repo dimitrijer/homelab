@@ -114,3 +114,15 @@ in
   diskSerial = "92dec509-edc4-4cd4-9";
   uuid = "df68dbce-aa52-4aee-8de6-cbf881a82c1e";
 }
+
+# Moved from Ganeti on 2026-12-07 (Ganeti had the MAC in upper case).
+// mkVm {
+  name = "paperless";
+  cores = 2;
+  memory = "1Gi";
+  mac = "aa:00:00:a1:c6:f7";
+  network = "lan99";
+  diskSize = "10Gi";
+  diskSerial = "9244cc99-bb21-4e9a-8";
+  uuid = "c1a267d6-6923-47be-bf0e-28b0c532159a";
+}
