@@ -57,6 +57,36 @@ in
     # Pin a development build with drbd-utils 9.36.1 (by digest, tag
     # sha-16b6c96, 2026-12-01) until a release ships drbd-utils >= 9.36;
     # then drop this override.
+    # Controller-level DRBD options, inherited by every LINSTOR resource
+    # (existing ones included; LINSTOR adjusts them live): the Ganeti
+    # cluster's DRBD disk parameters (`gnt-cluster info`, drbd:), so that
+    # KubeVirt disks replicate like Ganeti instance disks. Compare a
+    # resource with `drbdsetup show <res> --show-defaults` on both sides.
+    # Not mirrored: Ganeti's cram-hmac-alg md5 (LINSTOR: sha1, only
+    # authenticates the handshake) and the drbd 8.4-compat semantics
+    # (no quorum, no auto-promote): LINSTOR relies on quorum with a
+    # tie-breaker and on the Piraeus defaults (suspend-io, ...).
+    spec.properties = lib.mapAttrsToList (name: value: { name = "DrbdOptions/${name}"; inherit value; }) {
+      # net-custom: --sndbuf-size=10M --rcvbuf-size=10M --max-buffers=20000
+      # --max-epoch-size=20000
+      "Net/sndbuf-size" = "10485760";
+      "Net/rcvbuf-size" = "10485760";
+      "Net/max-buffers" = "20000";
+      "Net/max-epoch-size" = "20000";
+      # Ganeti's split-brain policies (hardcoded in its drbdsetup connect).
+      "Net/after-sb-0pri" = "discard-zero-changes";
+      "Net/after-sb-1pri" = "consensus";
+      # dynamic-resync=True with Ganeti's c-* values. Ganeti's
+      # c-fill-target=25165824 (sectors: 12 GiB) and c-max-rate=1048576000
+      # (KiB/s) exceed DRBD's ranges (LINSTOR rejects them, Ganeti's
+      # drbdsetup lets them through); both mean "no limit" on a 2.5 Gbit
+      # link, as do DRBD's maxima used here (512 MiB, 4 GiB/s).
+      "PeerDevice/c-plan-ahead" = "20";
+      "PeerDevice/c-delay-target" = "1";
+      "PeerDevice/c-fill-target" = "1048576";
+      "PeerDevice/c-max-rate" = "4194304";
+      "PeerDevice/c-min-rate" = "0";
+    };
     spec.highAvailabilityController.podTemplate.spec.containers = [{
       name = "ha-controller";
       image = "quay.io/piraeusdatastore/piraeus-ha-controller@sha256:4ba41bf7d97c5fe3fe60701a13ee77bf3467066ffbe4f7d14d740de82dc9f21e";
@@ -189,9 +219,12 @@ in
   };
 
   # KubeVirt VM disks: use with accessModes [ReadWriteMany] and
-  # volumeMode Block. Dual-primary lets both the source and the target
-  # virt-launcher open the disk during live migration; linstor-csi only
-  # allows that for pods labelled vm.kubevirt.io/name.
+  # volumeMode Block. During a live migration both the source and the
+  # target virt-launcher open the disk: linstor-csi has LINSTOR turn on
+  # allow-two-primaries for RWX block volumes only while they are attached
+  # on two nodes (AutoManageDualPrimary), like Ganeti does for a migration,
+  # and only for pods labelled vm.kubevirt.io/name. Do not set it
+  # permanently here.
   #
   # Rendered as JSON (valid YAML) rather than via `content`: the YAML
   # generator emits the string "yes" unquoted, which YAML 1.1 parsers
@@ -205,7 +238,6 @@ in
     volumeBindingMode = "WaitForFirstConsumer";
     reclaimPolicy = "Delete";
     parameters = commonStorageClassParameters // {
-      "property.linstor.csi.linbit.com/DrbdOptions/Net/allow-two-primaries" = "yes";
       # Data follows the VM: a node that has been a diskless primary for
       # 10 minutes (the VM runs there without a local replica, e.g. after a
       # live migration or because no replica node had room) gets a local
