@@ -162,3 +162,15 @@ in
   diskSerial = "b1fab2a4-5a93-4292-9";
   uuid = "6cc22ff9-15e4-4f9a-b174-81df67175dac";
 }
+
+# Moved from Ganeti on 2026-12-08. Prometheus + Grafana.
+// mkVm {
+  name = "metrics";
+  cores = 2;
+  memory = "2Gi";
+  mac = "aa:00:00:af:ee:57";
+  network = "lan98";
+  diskSize = "50Gi";
+  diskSerial = "1d77b64b-b2a4-4552-8";
+  uuid = "ee0504e0-bf7e-4102-aced-a0ae23aa9723";
+}
