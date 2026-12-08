@@ -1048,9 +1048,24 @@ PVC): delete the VM explicitly. Set a production disk's PV to
 `kubectl diff -f` the rendered files (`nix-build -A k8s-manifests`) against
 the cluster before the next boot applies them.
 
-Moving a Ganeti instance to KubeVirt (done for navidrome):
+Moving a Ganeti instance to KubeVirt (done for navidrome, calibre-web,
+paperless, uptime-kuma, adguard-home, jellyfin, metrics, nix-cache):
 1. `gnt-instance shutdown <name>` and `gnt-instance activate-disks <name>`:
-   the disk is `/dev/drbdN` on the primary node.
+   the disk is `/dev/drbdN` on the primary node. The copy runs there and
+   LINSTOR puts one replica there, so if that node's thin pool lacks room,
+   `gnt-instance failover <name>` first (instance down: it only swaps
+   primary and secondary; check both sides are `UpToDate` with `drbdsetup
+   status` after activating).
+   Measure what the copy will write: count the non-zero 4 MiB blocks of
+   `/dev/drbdN` (read-only, e.g. a `python3` loop comparing each block with
+   zeros; ~1 min for 60 GiB). It must fit the target thin pools with room
+   to spare (a full thin pool fails writes on every LINSTOR volume of that
+   node). If it is far above what the guest's filesystems use (`df`):
+   Ganeti never discards, so freed blocks keep old data (nix-cache: 56.8
+   GiB non-zero, 5.7 GiB used). Boot the instance on Ganeti, stop its
+   services, `dd if=/dev/zero of=<mount>/zero.fill bs=4M` on each
+   filesystem until "No space left", `rm` + `sync`, shut down, measure again
+   (nix-cache: 6.7 GiB; ~27 min for 53 GiB of zeros through DRBD).
 2. Add the VM to `k8s/vms/` with the instance's MAC, vCPUs, memory, VLAN,
    disk size, disk serial (`gnt-instance info`: disk/0 UUID, first 20
    characters) and instance UUID, so DHCP, `by-mac`, keys and the guest's
@@ -1062,7 +1077,8 @@ Moving a Ganeti instance to KubeVirt (done for navidrome):
    `imagePullPolicy: Never`). Pin the Job with a `nodeSelector`, not
    `nodeName`: `nodeName` skips the scheduler, so a `WaitForFirstConsumer`
    PVC never binds. 20 GiB (6.5 GB of data) took ~5 min plus ~4 min of
-   checksums.
+   checksums; the checksums read the whole disk twice (60 GiB: ~27 min in
+   all).
 4. Delete the Job (its pod holds the RWX volume), `gnt-instance
    deactivate-disks <name>`, apply the VM. Netboot to SSH took ~40 s.
    Then run `sudo fstrim -av` in the guest: the copy (and any later replica
@@ -1070,6 +1086,9 @@ Moving a Ganeti instance to KubeVirt (done for navidrome):
    through to the thin LVs of both replicas (Ganeti's `discard=ignore` did
    not). navidrome went from ~10 to 2.8 GiB per replica, calibre-web from
    4.3 to 2.5 GiB. The guests' weekly `fstrim.timer` keeps it that way.
+   Check the service itself, not only that it is active (e.g. nix-cache:
+   fetch a narinfo + NAR of a path listed in attic's `object` table). Set
+   the PV to `Retain`.
 5. Keep the Ganeti instance `ADMIN_down` as a fallback (never start both:
    same MAC, diverging disks). To retire it: `gnt-instance remove <name>`,
    then `gnt-network modify <net> --add-reserved-ips <ip>` so Ganeti does not
