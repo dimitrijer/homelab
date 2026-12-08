@@ -174,3 +174,15 @@ in
   diskSerial = "1d77b64b-b2a4-4552-8";
   uuid = "ee0504e0-bf7e-4102-aced-a0ae23aa9723";
 }
+
+# Moved from Ganeti on 2026-12-08. Attic binary cache (atticd + PostgreSQL).
+// mkVm {
+  name = "nix-cache";
+  cores = 2;
+  memory = "2Gi";
+  mac = "aa:00:00:11:81:e8";
+  network = "lan98";
+  diskSize = "60Gi";
+  diskSerial = "d5d560c0-d79b-4e1d-8";
+  uuid = "d8f44797-0f20-48bd-b0be-f8243dee6060";
+}
