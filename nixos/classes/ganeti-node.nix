@@ -11,16 +11,18 @@ let
   # Created by provision-linstor-thinpool.service if missing; grow it online
   # on every node to the same size with `lvextend -L <n>G
   # pool_gnt/linstor_thin` (LINSTOR picks it up), and the metadata with
-  # `lvextend --poolmetadatasize <m>M` (the pmspare LV follows). The size must
-  # fit the node with the least free space in pool_gnt (dalet: 25G -> 44G on
-  # 2026-12-07, 2.4G left, after navidrome, calibre-web, paperless,
-  # uptime-kuma and adguard-home moved to KubeVirt); grow it as more Ganeti
-  # instances move. Keep these in sync with the live pools.
+  # `lvextend --poolmetadatasize <m>M` (the pmspare LV follows). Grow them as
+  # Ganeti instances move to KubeVirt and free space in pool_gnt; LINSTOR is
+  # fine with pools of different sizes (new replicas go where most is free).
+  # Live sizes (2026-12-08): aleph, bet, gimel 100G with 256M metadata; dalet
+  # 44G with 128M (2.4G left in pool_gnt until audiobookshelf leaves Ganeti).
+  # A pool created by this service gets linstorThinPoolSize, which must fit
+  # the node with the least free space in pool_gnt (dalet).
   linstorThinPool = "linstor_thin";
   linstorThinPoolSize = "44G";
-  # LVM's default for 44G would be ~44M; at 25G with ~8G of data the old 28M
-  # was already 19% used.
-  linstorThinPoolMetadataSize = "128M";
+  # ~9% used at 100G with ~24G of data; LVM's default would be far smaller
+  # (the 28M it picked for 25G was 19% used with ~8G of data).
+  linstorThinPoolMetadataSize = "256M";
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
   # `passwordHash` is the HA1 digest stored in the RAPI users file (written as
