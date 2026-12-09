@@ -14,10 +14,11 @@ let
   # `lvextend --poolmetadatasize <m>M` (the pmspare LV follows). Grow them as
   # Ganeti instances move to KubeVirt and free space in pool_gnt; LINSTOR is
   # fine with pools of different sizes (new replicas go where most is free).
-  # Live sizes (2026-12-08): aleph, bet, gimel 100G with 256M metadata; dalet
-  # 44G with 128M (2.4G left in pool_gnt until audiobookshelf leaves Ganeti).
-  # A pool created by this service gets linstorThinPoolSize, which must fit
-  # the node with the least free space in pool_gnt (dalet).
+  # Live sizes (2026-12-09): aleph, gimel 200G with 512M metadata; bet, dalet
+  # 100G with 256M (bet has 16G left in pool_gnt until mackinaw's Ganeti
+  # volumes leave bet and dalet). A pool created by this service gets
+  # linstorThinPoolSize, which must fit the node with the least free space
+  # in pool_gnt.
   linstorThinPool = "linstor_thin";
   linstorThinPoolSize = "44G";
   # ~9% used at 100G with ~24G of data; LVM's default would be far smaller
