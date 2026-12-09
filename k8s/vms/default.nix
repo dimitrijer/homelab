@@ -186,3 +186,15 @@ in
   diskSerial = "d5d560c0-d79b-4e1d-8";
   uuid = "d8f44797-0f20-48bd-b0be-f8243dee6060";
 }
+
+# Moved from Ganeti on 2026-12-08. Audiobook library on its disk (/var).
+// mkVm {
+  name = "audiobookshelf";
+  cores = 2;
+  memory = "1Gi";
+  mac = "aa:00:00:66:49:fa";
+  network = "lan99";
+  diskSize = "80Gi";
+  diskSerial = "0a4be40e-919b-42d5-8";
+  uuid = "053275e6-117d-4efe-901a-800025e69c4b";
+}
