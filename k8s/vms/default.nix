@@ -198,3 +198,17 @@ in
   diskSerial = "0a4be40e-919b-42d5-8";
   uuid = "053275e6-117d-4efe-901a-800025e69c4b";
 }
+
+# Moved from Ganeti on 2026-12-09. Not a netboot VM: Arch Linux installed
+# on its disk (/boot on vda1, LVM vg01), which it boots from (boot order 1).
+# The 350G disk is thin: ~32G in use.
+// mkVm {
+  name = "mackinaw";
+  cores = 4;
+  memory = "24Gi";
+  mac = "aa:00:00:1a:42:c5";
+  network = "lan98";
+  diskSize = "350Gi";
+  diskSerial = "57689a29-6dc6-49eb-b";
+  uuid = "36c9e562-cfea-4a2e-8929-09f5003a2717";
+}
