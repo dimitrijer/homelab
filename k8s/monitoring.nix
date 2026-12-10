@@ -78,8 +78,6 @@ let
       })
       (serviceJob {
         name = "linstor"; ns = "piraeus-datastore"; service = "linstor-controller"; port = "api";
-        # Error reports are a large, slow part of the default output.
-        extra.params.error_reports = [ "false" ];
       })
       (serviceJob {
         name = "kube-state-metrics"; ns = "kube-system"; service = "kube-state-metrics";

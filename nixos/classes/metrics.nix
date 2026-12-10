@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   mkLayout = (import ../layouts).mkLayout;
@@ -6,6 +6,65 @@ let
   domain = "metrics.homelab.tel";
   # Primary addresses of aleph, bet, gimel, dalet (k3s node IPs).
   k3sNodeAddresses = [ "10.1.100.2" "10.1.100.3" "10.1.100.4" "10.1.100.5" ];
+
+  # UID of the (hand-made) default Prometheus datasource in grafana.db.
+  # Filled in for dashboards that only have a ''${DS_PROMETHEUS} import
+  # placeholder; the others select a datasource through a variable.
+  prometheusDatasourceUid = "deox6rmgrpr0ga";
+  # Base clock of the nodes' i5-6500T, the KubeVirt VM dashboard's fallback
+  # when node_cpu_frequency_hertz is not available.
+  nodeCpuMhz = 2500;
+
+  grafanaDotCom = id: revision: hash: pkgs.fetchurl {
+    name = "grafana-dashboard-${toString id}-${toString revision}.json";
+    url = "https://grafana.com/api/dashboards/${toString id}/revisions/${toString revision}/download";
+    inherit hash;
+  };
+
+  # Provisioned dashboards, one folder per directory. Node Exporter Full
+  # (1860) is not provisioned: it was imported by hand with upstream's UID.
+  dashboards = {
+    # Kubernetes / Views by dotdc: cluster, namespaces, nodes, pods (from
+    # kube-state-metrics, kubelet/cAdvisor; cluster="k3s").
+    Kubernetes = {
+      "k8s-views-global.json" = grafanaDotCom 15757 47 "sha256-Tk+fxEt2K0C3nR7QPgiqzOFaN7X9t2CMgpB2w+VMgQA=";
+      "k8s-views-namespaces.json" = grafanaDotCom 15758 48 "sha256-kuVRfWLL10DxaUSF+kTIgj7YY29z4lp8CEN0YdwH0Ys=";
+      "k8s-views-nodes.json" = grafanaDotCom 15759 40 "sha256-mseUOBDODFRIey6xVBOcZBPUflYDne8cMumJnzZ97vY=";
+      "k8s-views-pods.json" = grafanaDotCom 15760 43 "sha256-ycwiPCN3JwwYg3LZQpwI93d9jyPAR9wg8ak5qiC0Y5U=";
+    };
+    KubeVirt = {
+      # Official, but unchanged since 2022: some panels may stay empty.
+      "kubevirt-control-plane.json" = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/kubevirt/monitoring/8e5747515aa4584e6cb7a83701798a55b7db2e1c/dashboards/grafana/kubevirt-control-plane.json";
+        hash = "sha256-ETC1wpK2IYHU+93+ybfcoetO6oW/0ym6YhGoTC0FEzc=";
+      };
+      # Per VM: CPU, memory, disk and network I/O (kubevirt_vmi_*).
+      "kubevirt-vm.json" = grafanaDotCom 25834 1 "sha256-RXy4H+wdWNOJXzmbPgxRrFXW5tXVhbyP22b8tMRCyNk=";
+    };
+    Storage = {
+      # Piraeus' own dashboard for the operator version in k8s/piraeus.nix:
+      # LINSTOR nodes, resources, storage pool capacity; DRBD state from
+      # drbd-reactor (needs the `node` label, see the drbd job below).
+      "piraeus-datastore.json" = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/piraeusdatastore/piraeus-operator/v2.12.1/config/extras/monitoring/piraeus-dashboard.json";
+        hash = "sha256-QB185QEIu1KhN7vTO57tZue1eKsR1Qg/spDKr5e4zYE=";
+      };
+      # LINBIT's drbd-reactor dashboard: all DRBD resources, Ganeti's too.
+      "drbd.json" = grafanaDotCom 14339 2 "sha256-gj48Bw4478f3xOBXW9lI8fjU410CBlghSJL7GR00SnY=";
+    };
+  };
+
+  dashboardsDir = pkgs.runCommand "grafana-dashboards" { } (lib.concatStrings (lib.mapAttrsToList
+    (folder: files: ''
+      mkdir -p "$out/${folder}"
+    '' + lib.concatStrings (lib.mapAttrsToList
+      (file: src: ''
+        sed -e 's/''${DS_PROMETHEUS}/${prometheusDatasourceUid}/g' \
+          -e 's/''${VAR_DEFAULT_CPU_FREQUENCY_MEGA_HERTZ}/${toString nodeCpuMhz}/g' \
+          ${src} > "$out/${folder}/${file}"
+      '')
+      files))
+    dashboards));
 in
 {
   imports = [
@@ -25,6 +84,19 @@ in
       # this key; rotating would require the 3rd-party re-encryption tool
       # since 26.05 dropped the default with no in-tree migration path.
       security.secret_key = "SW2YcwTIb9zpOOhoPsMm";
+    };
+    # Dashboards from `dashboards` above, re-provisioned on every boot. They
+    # can't be saved over in the UI ("Save as" makes an editable copy).
+    provision = {
+      enable = true;
+      dashboards.settings.providers = [{
+        name = "homelab";
+        disableDeletion = true;
+        options = {
+          path = dashboardsDir;
+          foldersFromFilesStructure = true;
+        };
+      }];
     };
   };
 
@@ -63,6 +135,12 @@ in
         scrape_interval = "15s";
         static_configs = [{
           targets = map (node: "${node}.homelab.tel:9942") [ "aleph" "bet" "gimel" "dalet" ];
+        }];
+        # node="aleph" etc., which the Piraeus dashboard filters DRBD by.
+        relabel_configs = [{
+          source_labels = [ "__address__" ];
+          regex = "([^.]+)\\..*";
+          target_label = "node";
         }];
       }
       {
