@@ -119,7 +119,7 @@ in
 // mkVm {
   name = "paperless";
   cores = 2;
-  memory = "1Gi";
+  memory = "2Gi";
   mac = "aa:00:00:a1:c6:f7";
   network = "lan99";
   diskSize = "10Gi";
@@ -167,7 +167,7 @@ in
 // mkVm {
   name = "metrics";
   cores = 2;
-  memory = "2Gi";
+  memory = "3Gi";
   mac = "aa:00:00:af:ee:57";
   network = "lan98";
   diskSize = "50Gi";
