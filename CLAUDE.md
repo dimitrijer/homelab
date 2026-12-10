@@ -894,6 +894,19 @@ generator; resource names, minors and ports do not overlap).
   traefik, servicelb and local-storage
   are disabled. `KUBECONFIG=/etc/rancher/k3s/k3s.yaml` (root only;
   the `kubectl` and `virtctl` wrappers go through sudo for other users).
+- API at a virtual IP: kube-vip (`k8s/kube-vip.nix`, DaemonSet on all four
+  servers, ARP on `br0`, Lease `plndr-cp-lock` in kube-system) holds
+  10.1.100.252 = `k8s.homelab.tel` (static DNS entry on the router;
+  `ganeti-node.nix` `k8sApiVip`/`k8sApiName`, also in `tls-san`). Failover
+  is immediate when the holder's pod stops cleanly, up to the 15 s lease
+  when a node dies. `kubectl -n kube-system get lease plndr-cp-lock`
+  shows the holder.
+- Remote access (workstation): copy `/etc/rancher/k3s/k3s.yaml` from any
+  server (root only; cluster-admin client certificate, renewed by k3s
+  yearly: copy again when it expires), set `server:
+  https://k8s.homelab.tel:6443`, and keep `tls-server-name: kubernetes`
+  until a node image with the VIP in `tls-san` has booted. Tools:
+  `nix-env -iA nixpkgs.kubectl nixpkgs.kubevirt` (`kubevirt` is virtctl).
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
   with just the `~homelab.tel` routing domain the file has no nameserver and
