@@ -38,10 +38,23 @@ let
       "k8s-views-pods.json" = grafanaDotCom 15760 43 "sha256-ycwiPCN3JwwYg3LZQpwI93d9jyPAR9wg8ak5qiC0Y5U=";
     };
     KubeVirt = {
-      # Official, but unchanged since 2022: some panels may stay empty.
-      "kubevirt-control-plane.json" = pkgs.fetchurl {
-        url = "https://raw.githubusercontent.com/kubevirt/monitoring/8e5747515aa4584e6cb7a83701798a55b7db2e1c/dashboards/grafana/kubevirt-control-plane.json";
-        hash = "sha256-ETC1wpK2IYHU+93+ybfcoetO6oW/0ym6YhGoTC0FEzc=";
+      # Official, but unchanged since 2022. KubeVirt's client-go metrics
+      # have since been renamed rest_client_* -> kubevirt_rest_client_*.
+      # Still empty here: scheduler and etcd panels (k3s serves those
+      # metrics on localhost only), and panels for events that did not
+      # happen recently (phase transitions, pod starts, storage errors).
+      "kubevirt-control-plane.json" = {
+        src = pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/kubevirt/monitoring/8e5747515aa4584e6cb7a83701798a55b7db2e1c/dashboards/grafana/kubevirt-control-plane.json";
+          hash = "sha256-ETC1wpK2IYHU+93+ybfcoetO6oW/0ym6YhGoTC0FEzc=";
+        };
+        filter = ''
+          walk(if type == "object" and (.expr | type) == "string" then
+            .expr |= (gsub("\\brest_client_request_latency_seconds"; "kubevirt_rest_client_request_latency_seconds")
+              | gsub("\\brest_client_rate_limiter_duration_seconds"; "kubevirt_rest_client_rate_limiter_duration_seconds")
+              | gsub("\\brest_client_requests_total(?<s>\\{[^}]*pod=~)"; "kubevirt_rest_client_requests_total\\(.s)"))
+          else . end)
+        '';
       };
       # Per VM: CPU, memory, disk and network I/O (kubevirt_vmi_*).
       "kubevirt-vm.json" = grafanaDotCom 25834 1 "sha256-RXy4H+wdWNOJXzmbPgxRrFXW5tXVhbyP22b8tMRCyNk=";
@@ -64,9 +77,10 @@ let
     };
   };
 
-  # A dashboard is a file, or { src; uid; } to override its UID (UIDs must
-  # be unique across all provisioned dashboards). Import placeholders are
-  # filled in; every file is checked to be valid JSON.
+  # A dashboard is a file, or { src; uid?; filter?; }: uid overrides its
+  # UID (UIDs must be unique across all provisioned dashboards), filter is a
+  # jq filter applied to it. Import placeholders are filled in; every file
+  # is checked to be valid JSON.
   dashboardsDir = pkgs.runCommand "grafana-dashboards" { nativeBuildInputs = [ pkgs.jq ]; }
     (lib.concatStrings (lib.mapAttrsToList
       (folder: files: ''
@@ -76,11 +90,12 @@ let
           let
             src = d.src or d;
             uidFilter = if d ? uid then ".uid = \"${d.uid}\"" else ".";
+            filterFile = pkgs.writeText "${file}.jq" "${uidFilter} | ${d.filter or "."}";
           in
           ''
             sed -e 's/''${DS_PROMETHEUS}/${prometheusDatasourceUid}/g' \
               -e 's/''${VAR_DEFAULT_CPU_FREQUENCY_MEGA_HERTZ}/${toString nodeCpuMhz}/g' \
-              ${src} | jq '${uidFilter}' > "$out/${folder}/${file}"
+              ${src} | jq -f ${filterFile} > "$out/${folder}/${file}"
           '')
         files))
       dashboards) + ''
@@ -136,6 +151,20 @@ in
     enable = true;
     listenAddress = "0.0.0.0";
     extraFlags = [ "--web.enable-remote-write-receiver" ];
+    rules = [
+      (builtins.toJSON {
+        groups = [{
+          name = "kubevirt-compat";
+          rules = [{
+            # Dropped by KubeVirt (1.10 has none); the KubeVirt VM dashboard
+            # divides CPU time by it. One kubevirt_vmi_vcpu_seconds_total
+            # series per vCPU (label id).
+            record = "kubevirt_vmi_vcpu_count";
+            expr = "count by (cluster, namespace, name, node) (count by (cluster, namespace, name, node, id) (kubevirt_vmi_vcpu_seconds_total))";
+          }];
+        }];
+      })
+    ];
     scrapeConfigs = [
       {
         job_name = "prometheus";

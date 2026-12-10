@@ -37,6 +37,9 @@ let
 
   saToken = "/var/run/secrets/kubernetes.io/serviceaccount/token";
 
+  # Labels follow the Prometheus Operator's conventions (service, container,
+  # metrics_path), which most dashboards (e.g. KubeVirt's) filter on.
+
   # k3s' kubelets serve self-signed certificates.
   kubeletJob = name: path: {
     job_name = name;
@@ -47,18 +50,25 @@ let
     kubernetes_sd_configs = [{ role = "node"; }];
     relabel_configs = [
       { source_labels = [ "__meta_kubernetes_node_name" ]; target_label = "node"; }
+      { target_label = "service"; replacement = "kubelet"; }
+      { target_label = "metrics_path"; replacement = path; }
     ];
   };
 
-  # Endpoints (EndpointSlices) of one service, with pod/node labels.
-  serviceJob = { name, ns, service, port, scheme ? "http", extra ? { } }: {
+  # Endpoints (EndpointSlices) of one service, with pod/node/container
+  # labels. honorLabels: the metrics' own labels win over these (KubeVirt
+  # reports node/namespace of the VM, not of the pod that exports them).
+  serviceJob = { name, ns, service, port, scheme ? "http", honorLabels ? false, extra ? { } }: {
     job_name = name;
     inherit scheme;
+    honor_labels = honorLabels;
     kubernetes_sd_configs = [{ role = "endpointslice"; namespaces.names = [ ns ]; }];
     relabel_configs = [
       { source_labels = [ "__meta_kubernetes_service_name" "__meta_kubernetes_endpointslice_port_name" ];
         regex = "${service};${port}"; action = "keep"; }
+      { source_labels = [ "__meta_kubernetes_service_name" ]; target_label = "service"; }
       { source_labels = [ "__meta_kubernetes_pod_name" ]; target_label = "pod"; }
+      { source_labels = [ "__meta_kubernetes_pod_container_name" ]; target_label = "container"; }
       { source_labels = [ "__meta_kubernetes_pod_node_name" ]; target_label = "node"; }
     ];
   } // extra;
@@ -71,17 +81,41 @@ let
     scrape_configs = [
       (kubeletJob "kubelet" "/metrics/resource")
       (kubeletJob "cadvisor" "/metrics/cadvisor")
+      # The kubelet's own metrics: pod start latency, volume/storage
+      # operations, API client requests.
+      (kubeletJob "kubelet-metrics" "/metrics")
+      # 15s: the KubeVirt VM dashboard uses fixed rate(...[1m]) windows.
       (serviceJob {
         name = "kubevirt"; ns = "kubevirt"; service = "kubevirt-prometheus-metrics";
-        port = "metrics"; scheme = "https";
-        extra.tls_config.insecure_skip_verify = true;
+        port = "metrics"; scheme = "https"; honorLabels = true;
+        extra = {
+          scrape_interval = "15s";
+          tls_config.insecure_skip_verify = true;
+        };
       })
       (serviceJob {
         name = "linstor"; ns = "piraeus-datastore"; service = "linstor-controller"; port = "api";
       })
+      # Its series describe other objects (their pod, namespace, node...).
       (serviceJob {
         name = "kube-state-metrics"; ns = "kube-system"; service = "kube-state-metrics";
-        port = "http-metrics";
+        port = "http-metrics"; honorLabels = true;
+      })
+      # The API servers (k3s servers: aleph, bet, gimel, dalet). Not
+      # scraped: etcd and the scheduler, which k3s serves on localhost only
+      # (etcd only with etcd-expose-metrics).
+      (serviceJob {
+        name = "apiserver"; ns = "default"; service = "kubernetes"; port = "https"; scheme = "https";
+        extra = {
+          authorization.credentials_file = saToken;
+          tls_config.insecure_skip_verify = true;
+          # The largest histogram families, used by no dashboard here.
+          metric_relabel_configs = [{
+            source_labels = [ "__name__" ];
+            regex = "apiserver_(request_sli_duration_seconds|request_body_size_bytes|response_sizes|watch_events_sizes|watch_list_duration_seconds|admission_.*)_bucket|etcd_request_duration_seconds_bucket";
+            action = "drop";
+          }];
+        };
       })
     ];
     remote_write = [{ url = remoteWriteUrl; }];
