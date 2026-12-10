@@ -224,3 +224,16 @@ in
   diskSerial = "5de0fb88-f348-4698-9";
   uuid = "025a439e-8b34-4270-a599-4b50d0bb03c1";
 }
+
+# Moved from Ganeti on 2026-12-10. Not a netboot VM: Arch Linux installed
+# on its disk, which it boots from (boot order 1).
+// mkVm {
+  name = "endurance";
+  cores = 4;
+  memory = "8Gi";
+  mac = "aa:00:00:4f:e0:42";
+  network = "lan98";
+  diskSize = "118272Mi"; # Ganeti's 115.5G exactly
+  diskSerial = "d17b9019-6eec-4742-a";
+  uuid = "a280abaa-96d1-4f64-a471-65fbfff6c6cf";
+}
