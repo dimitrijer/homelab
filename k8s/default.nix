@@ -6,6 +6,8 @@
 { pkgs
   # Node name -> IP on the DRBD replication network.
 , replicationAddresses
+  # Virtual IP of the Kubernetes API (kube-vip).
+, apiVip
 }:
 
 (import ./kubevirt.nix { inherit (pkgs) fetchurl runCommand virt-launcher-homelab; })
@@ -17,3 +19,4 @@
 })
 // (import ./vms { inherit (pkgs) writeText; })
 // (import ./monitoring.nix { inherit (pkgs) fetchurl runCommand writeText lib; })
+// (import ./kube-vip.nix { inherit apiVip; })

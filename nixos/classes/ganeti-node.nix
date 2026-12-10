@@ -26,6 +26,12 @@ let
   # ~5-7% used at 440G with ~100-120G of data.
   linstorThinPoolMetadataSize = "1G";
   daletAddress = "10.1.100.5";
+  # Virtual IP of the Kubernetes API, moved between the k3s servers by
+  # kube-vip (k8s/kube-vip.nix); the A record k8s.homelab.tel ("k8s VRRP
+  # VIP") is a static DNS entry on the router. 10.1.100.0/24 has no DHCP
+  # server. Use https://k8s.homelab.tel:6443 in kubeconfigs.
+  k8sApiVip = "10.1.100.252";
+  k8sApiName = "k8s.homelab.tel";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
   # `passwordHash` is the HA1 digest stored in the RAPI users file (written as
   # {HA1}<passwordHash>). They must correspond:
@@ -137,15 +143,19 @@ in
         # and pods reach everything else via br0 (masqueraded).
         flannelInterface = "enp3s0";
         tokenFile = ../secrets/k3s-token.age;
+        # The nodes, and the API's virtual IP (kube-vip, k8s/kube-vip.nix)
+        # with its names.
         tlsSans = concatMap
           (node: [ node.hostname "${node.hostname}.homelab.tel" node.address ])
-          (attrValues config.virtualisation.ganeti.nodes);
+          (attrValues config.virtualisation.ganeti.nodes)
+        ++ [ k8sApiVip k8sApiName "k8s" ];
         # etcd on the NVMe rather than the HDD-backed /var.
         etcdVolume.volumeGroup = vgGaneti;
       };
       # Add-ons (KubeVirt, CDI, Piraeus, ...), applied by k3s on every boot.
       services.k3s.manifests = import ../../k8s {
         inherit pkgs;
+        apiVip = k8sApiVip;
         replicationAddresses = mapAttrs (_: node: node.secondaryAddress)
           config.virtualisation.ganeti.nodes;
       };
