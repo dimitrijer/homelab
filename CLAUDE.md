@@ -945,7 +945,13 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
   `auto-diskful-allow-cleanup`): a VM may run on a node without a replica
   (diskless, over the DRBD network); after 10 minutes there LINSTOR adds a
   local replica, resyncs it and drops an unused one. VMs are not pinned to
-  replica nodes, so they never block on scheduling.
+  replica nodes, so they never block on scheduling. For a big disk that
+  means a full extra copy (all allocated data) written to whichever node
+  the VM landed on, unthrottled: check that node's free pool space
+  (`linstor sp l`) after moving or starting a large VM, and live-migrate it
+  to a replica node (VMIM `addedNodeSelector`) or abort the copy
+  (`linstor r td <node> <res> --diskless`) if it would not fit. endurance
+  (92 GiB) landed on gimel with 76 GiB free.
 - StorageClass parameters are immutable: to change them, delete the
   StorageClass first (existing PVCs are unaffected), otherwise k3s' apply
   fails and it re-applies every manifest every 15 s. LINSTOR CSI keeps an
@@ -964,7 +970,7 @@ says 2, and `auto-diskful-allow-cleanup` trims it back after the next
 toggle. To move an existing VM to 3 copies, copy its disk into a new
 `linstor-vm-r3` volume (CDI DataVolume with the old PVC as source), or raise
 the count for every volume of a class (`linstor rg modify sc-<uuid>
---place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 44G thin pools:
+--place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 440G thin pools:
 each replica costs space on one more node.
 
 Diskless members: a `Diskless` resource with flag `TIE_BREAKER` holds no

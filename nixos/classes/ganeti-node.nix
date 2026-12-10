@@ -14,16 +14,15 @@ let
   # `lvextend --poolmetadatasize <m>M` (the pmspare LV follows). Grow them as
   # Ganeti instances move to KubeVirt and free space in pool_gnt; LINSTOR is
   # fine with pools of different sizes (new replicas go where most is free).
-  # Live sizes (2026-12-09): aleph, gimel 200G with 512M metadata; bet, dalet
-  # 100G with 256M (bet has 16G left in pool_gnt until mackinaw's Ganeti
-  # volumes leave bet and dalet). A pool created by this service gets
-  # linstorThinPoolSize, which must fit the node with the least free space
-  # in pool_gnt.
+  # Live sizes (2026-12-10): 440G with 1G metadata on all four nodes, after
+  # every Ganeti instance moved to KubeVirt (pool_gnt keeps ~25G free, 35G
+  # on dalet; k3s_etcd is 10G on aleph, bet, gimel). A pool created by this
+  # service gets linstorThinPoolSize, which must fit the node with the
+  # least free space in pool_gnt.
   linstorThinPool = "linstor_thin";
-  linstorThinPoolSize = "44G";
-  # ~9% used at 100G with ~24G of data; LVM's default would be far smaller
-  # (the 28M it picked for 25G was 19% used with ~8G of data).
-  linstorThinPoolMetadataSize = "256M";
+  linstorThinPoolSize = "440G";
+  # ~5-7% used at 440G with ~100-120G of data.
+  linstorThinPoolMetadataSize = "1G";
   daletAddress = "10.1.100.5";
   # `password` is the plaintext the exporter sends via HTTP Basic auth;
   # `passwordHash` is the HA1 digest stored in the RAPI users file (written as
