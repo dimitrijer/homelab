@@ -212,3 +212,15 @@ in
   diskSerial = "57689a29-6dc6-49eb-b";
   uuid = "36c9e562-cfea-4a2e-8929-09f5003a2717";
 }
+
+# Moved from Ganeti on 2026-12-10. Photo library and PostgreSQL on its disk.
+// mkVm {
+  name = "immich";
+  cores = 2;
+  memory = "2Gi";
+  mac = "aa:00:00:18:1c:44";
+  network = "lan99";
+  diskSize = "100Gi";
+  diskSerial = "5de0fb88-f348-4698-9";
+  uuid = "025a439e-8b34-4270-a599-4b50d0bb03c1";
+}
