@@ -58,6 +58,21 @@ let
       };
       # Per VM: CPU, memory, disk and network I/O (kubevirt_vmi_*).
       "kubevirt-vm.json" = grafanaDotCom 25834 1 "sha256-RXy4H+wdWNOJXzmbPgxRrFXW5tXVhbyP22b8tMRCyNk=";
+      # Official: top 5 VMs by CPU, memory, storage, network. Its panels use
+      # $datasource without defining the variable.
+      "kubevirt-top-consumers.json" = {
+        src = pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/kubevirt/monitoring/0f72c98dc87d3e71a0a753e9f6673b9766bb3734/dashboards/openshift/kubevirt-top-consumers.json";
+          hash = "sha256-mTqZqyYJKIhnmhuwh0Zrn9LSlzk0bZpNniLNxz6WxZs=";
+        };
+        filter = ''walk(if . == "$datasource" then "${prometheusDatasourceUid}" else . end)'';
+      };
+      # Cozystack's per-VM dashboard: CPU user/system, vCPU wait/steal,
+      # memory, disk IOPS/throughput/latency per drive, network per NIC.
+      "cozystack-virtual-machines.json" = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/cozystack/cozystack/20d437509858130e8b05fa4529bc0a008a86a439/dashboards/vm/virtual-machines.json";
+        hash = "sha256-AY+rVeBbygyL6MGSsSQtvQcC9nJrbsJPIIMt+nnoeFo=";
+      };
     };
     Storage = {
       # Piraeus' own dashboard for the operator version in k8s/piraeus.nix:
