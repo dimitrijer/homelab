@@ -24,6 +24,15 @@ in
       description = "list of directories to ensure exist";
       default = [ ];
     };
+    swap = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Activate the swap LVs of the disko layout. disko formats them, but
+        neither its mount script nor (with enableConfig off) its swapDevices
+        turn them on.
+      '';
+    };
   };
 
   config = mkIf cfg.enable {
@@ -32,6 +41,14 @@ in
       enableConfig = mkForce false;
       rootMountPoint = mkForce "/";
     };
+
+    # nofail: the LV only shows up once provision-disks has activated the VG,
+    # and a disk provisioned before it had a swap LV must still boot.
+    swapDevices = mkIf cfg.swap (concatLists (mapAttrsToList
+      (vg: vgCfg: mapAttrsToList
+        (lv: _: { device = "/dev/${vg}/${lv}"; options = [ "nofail" ]; })
+        (filterAttrs (_: lv: lv.content != null && lv.content.type == "swap") vgCfg.lvs))
+      config.disko.devices.lvm_vg));
 
     systemd.services."provision-disks" = {
       description = "Provision and/or mount disks";

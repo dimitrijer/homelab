@@ -382,6 +382,9 @@ in
       };
 
       provisioning.disks.enable = true;
+      # Leave the 32G swap LV off: kubelet (k3s) refuses to start with swap
+      # on unless fail-swap-on is disabled.
+      provisioning.disks.swap = false;
 
       environment.systemPackages = with pkgs;
         [
