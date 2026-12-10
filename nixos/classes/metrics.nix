@@ -50,26 +50,43 @@ let
       # Piraeus' own dashboard for the operator version in k8s/piraeus.nix:
       # LINSTOR nodes, resources, storage pool capacity; DRBD state from
       # drbd-reactor (needs the `node` label, see the drbd job below).
-      "piraeus-datastore.json" = pkgs.fetchurl {
-        url = "https://raw.githubusercontent.com/piraeusdatastore/piraeus-operator/v2.12.1/config/extras/monitoring/piraeus-dashboard.json";
-        hash = "sha256-QB185QEIu1KhN7vTO57tZue1eKsR1Qg/spDKr5e4zYE=";
+      # It was derived from LINBIT's DRBD dashboard below and kept its UID
+      # (f_tZtVlMz); a UID used twice blocks the whole provider.
+      "piraeus-datastore.json" = {
+        uid = "piraeus-datastore";
+        src = pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/piraeusdatastore/piraeus-operator/v2.12.1/config/extras/monitoring/piraeus-dashboard.json";
+          hash = "sha256-QB185QEIu1KhN7vTO57tZue1eKsR1Qg/spDKr5e4zYE=";
+        };
       };
       # LINBIT's drbd-reactor dashboard: all DRBD resources, Ganeti's too.
       "drbd.json" = grafanaDotCom 14339 2 "sha256-gj48Bw4478f3xOBXW9lI8fjU410CBlghSJL7GR00SnY=";
     };
   };
 
-  dashboardsDir = pkgs.runCommand "grafana-dashboards" { } (lib.concatStrings (lib.mapAttrsToList
-    (folder: files: ''
-      mkdir -p "$out/${folder}"
-    '' + lib.concatStrings (lib.mapAttrsToList
-      (file: src: ''
-        sed -e 's/''${DS_PROMETHEUS}/${prometheusDatasourceUid}/g' \
-          -e 's/''${VAR_DEFAULT_CPU_FREQUENCY_MEGA_HERTZ}/${toString nodeCpuMhz}/g' \
-          ${src} > "$out/${folder}/${file}"
-      '')
-      files))
-    dashboards));
+  # A dashboard is a file, or { src; uid; } to override its UID (UIDs must
+  # be unique across all provisioned dashboards). Import placeholders are
+  # filled in; every file is checked to be valid JSON.
+  dashboardsDir = pkgs.runCommand "grafana-dashboards" { nativeBuildInputs = [ pkgs.jq ]; }
+    (lib.concatStrings (lib.mapAttrsToList
+      (folder: files: ''
+        mkdir -p "$out/${folder}"
+      '' + lib.concatStrings (lib.mapAttrsToList
+        (file: d:
+          let
+            src = d.src or d;
+            uidFilter = if d ? uid then ".uid = \"${d.uid}\"" else ".";
+          in
+          ''
+            sed -e 's/''${DS_PROMETHEUS}/${prometheusDatasourceUid}/g' \
+              -e 's/''${VAR_DEFAULT_CPU_FREQUENCY_MEGA_HERTZ}/${toString nodeCpuMhz}/g' \
+              ${src} | jq '${uidFilter}' > "$out/${folder}/${file}"
+          '')
+        files))
+      dashboards) + ''
+      dups=$(jq -r .uid $(find $out -name '*.json') | sort | uniq -d)
+      if [ -n "$dups" ]; then echo "duplicate dashboard UIDs: $dups" >&2; exit 1; fi
+    '');
 in
 {
   imports = [
