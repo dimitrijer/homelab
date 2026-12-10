@@ -205,6 +205,7 @@ self: super: {
 ```
 .
 ├── default.nix                 # Main entry point, builds all targets
+├── shell.nix                   # nix-shell: kubectl, virtctl, linstor for the cluster
 ├── ganeti/                     # Ganeti derivation and components
 │   ├── default.nix            # Ganeti 3.x package with custom patches
 │   ├── *.patch                # Compatibility and feature patches
@@ -906,7 +907,10 @@ generator; resource names, minors and ports do not overlap).
   yearly: copy again when it expires), set `server:
   https://k8s.homelab.tel:6443`, and keep `tls-server-name: kubernetes`
   until a node image with the VIP in `tls-san` has booted. Tools:
-  `nix-env -iA nixpkgs.kubectl nixpkgs.kubevirt` (`kubevirt` is virtctl).
+  `nix-shell` in the repo (`shell.nix`): kubectl, virtctl at the cluster's
+  KubeVirt version (release binary, hash to update with `k8s/versions.nix`)
+  and `linstor` (a wrapper running the controller pod's client via
+  `kubectl exec`); KUBECONFIG defaults to `~/.kube/config`.
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
   with just the `~homelab.tel` routing domain the file has no nameserver and
