@@ -1,9 +1,11 @@
-{ config, ... }:
+{ config, lib, ... }:
 
 let
   mkLayout = (import ../layouts).mkLayout;
   dataDir = "/var/lib/grafana";
   domain = "metrics.homelab.tel";
+  # Primary addresses of aleph, bet, gimel, dalet (k3s node IPs).
+  k3sNodeAddresses = [ "10.1.100.2" "10.1.100.3" "10.1.100.4" "10.1.100.5" ];
 in
 {
   imports = [
@@ -26,9 +28,20 @@ in
     };
   };
 
+  # Remote-write receiver for the Prometheus agent in the k3s cluster
+  # (k8s/monitoring.nix: kubelet, KubeVirt, LINSTOR, kube-state-metrics,
+  # cluster="k3s"). Port 9090 is reachable from the k3s nodes only: pod
+  # traffic leaving the cluster is masqueraded to the node's address.
+  networking.firewall.extraCommands = lib.concatMapStrings
+    (ip: ''
+      iptables -A nixos-fw -p tcp -s ${ip} --dport 9090 -j nixos-fw-accept
+    '')
+    k3sNodeAddresses;
+
   services.prometheus = {
     enable = true;
-    listenAddress = "127.0.0.1";
+    listenAddress = "0.0.0.0";
+    extraFlags = [ "--web.enable-remote-write-receiver" ];
     scrapeConfigs = [
       {
         job_name = "prometheus";
