@@ -16,3 +16,4 @@
   inherit replicationAddresses;
 })
 // (import ./vms { inherit (pkgs) writeText; })
+// (import ./monitoring.nix { inherit (pkgs) fetchurl runCommand writeText lib; })
