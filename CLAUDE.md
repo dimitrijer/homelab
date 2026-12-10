@@ -1057,14 +1057,12 @@ is `/dev/vda` for the class's disko layout. Everything else is set up as for
 a Ganeti VM: the `by-mac` symlink, DHCP reservation and `{hostname}.tar.gz`
 keys on the boot server, the First-Boot RAM Floor, and
 `homelab.provision_disks=true` on the first boot (from the iPXE prompt via
-`virtctl vnc`). `vm-test/pxetest` (halted) is a test VM that stops at the
-missing `by-mac` entry.
+`virtctl vnc`).
 
 **VM definitions** (`k8s/vms/`, namespace `vms`): `mkVm { name; cores;
 memory; mac; network; diskSize; diskSerial; uuid; }` renders a Ganeti-like
 netboot VM (the settings above) and its disk PVC `<name>-root`; k3s applies
-them on every boot. Test VMs (`vm-test`: `migtest`, `pxetest`) are not
-checked in. Never remove a VM's entry to retire it (k3s may prune what
+them on every boot. Never remove a VM's entry to retire it (k3s may prune what
 disappears from a manifest, and `linstor-vm` deletes the volume with the
 PVC): delete the VM explicitly. Set a production disk's PV to
 `persistentVolumeReclaimPolicy: Retain` once it is bound. After editing,
@@ -1149,9 +1147,9 @@ different PCIe root-port layout, the guest-agent virtio-serial channel,
 libvirt's iTCO watchdog action, no NIC option ROM unless the NIC has a
 `bootOrder`, and
 `discard=unmap` (deliberately: LINSTOR volumes are thin). Not guest-visible:
-QEMU runs non-root and sandboxed under libvirt. `vm-test/migtest` is the
-reference VM; diff its `/proc/<pid>/cmdline` with a Ganeti instance's to
-check.
+QEMU runs non-root and sandboxed under libvirt. To check, diff a VM's
+QEMU `/proc/<pid>/cmdline` (`pgrep -f "guest=vms_<name>"` on its node) with
+the command line the same settings produce elsewhere.
 
 ## Performance Tuning
 
