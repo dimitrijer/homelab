@@ -21,9 +21,14 @@ let
     inherit hash;
   };
 
-  # Provisioned dashboards, one folder per directory. Node Exporter Full
-  # (1860) is not provisioned: it was imported by hand with upstream's UID.
+  # Provisioned dashboards, one folder per directory.
   dashboards = {
+    # Node Exporter Full: the hosts (nodes and VMs) from the `node` job,
+    # NVMe temperatures included (Hardware Misc). Replaces the copy imported
+    # by hand in 2025 (unchanged, same UID rYdddlPWk).
+    Hosts = {
+      "node-exporter-full.json" = grafanaDotCom 1860 46 "sha256-5Y3cXcU11MkB+U2pZIvD49Wue2946Y4YW86LKJlhzqM=";
+    };
     # Kubernetes / Views by dotdc: cluster, namespaces, nodes, pods (from
     # kube-state-metrics, kubelet/cAdvisor; cluster="k3s").
     Kubernetes = {
