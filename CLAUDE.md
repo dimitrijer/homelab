@@ -273,6 +273,7 @@ self: super: {
     ├── multus.nix             # Multus + ovs-cni, VLAN networks lan98/lan99
     ├── snapshot-controller.nix# CSI snapshot CRDs + controller
     ├── piraeus.nix            # Piraeus operator, satellites, StorageClasses
+    ├── monitoring.nix         # kube-state-metrics + Prometheus agent -> metrics VM
     └── vms/
         └── default.nix        # KubeVirt VMs (namespace `vms`), e.g. navidrome
 ```
@@ -971,6 +972,22 @@ data (no LV in `pool_gnt`) and only votes for quorum next to 2 replicas;
 LINSTOR adds, moves and drops it as replicas move.
 
 LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
+
+**Cluster metrics** (`k8s/monitoring.nix`): a Prometheus in agent mode
+(namespace `monitoring`) scrapes kubelet resource + cAdvisor metrics (per
+node, pod and VM), KubeVirt (`kubevirt_vmi_*`), the LINSTOR controller
+(`linstor_storage_pool_capacity_{free,total}_bytes`, thin pool fill) and
+kube-state-metrics (`kube-system`), and remote-writes them with
+`cluster="k3s"` to the `metrics` VM's Prometheus. That one has its
+remote-write receiver on and accepts port 9090 from the four node IPs only
+(`metrics.nix`; pod traffic leaving the cluster is masqueraded to the node
+address). Host metrics, NVMe temperatures included
+(`node_hwmon_temp_celsius{chip="nvme_nvme0"}`), come from node_exporter,
+scraped by the VM directly. Check the agent's targets with
+`kubectl -n monitoring exec deploy/prometheus-agent -- wget -qO-
+localhost:9090/api/v1/targets`. Live usage without Prometheus:
+`kubectl top nodes`, `kubectl top pods -n vms` (k3s' metrics-server);
+reservations: `kubectl describe node` ("Allocated resources").
 
 **Secondary networks** (`k8s/multus.nix`): Multus (thick plugin) wraps
 flannel, and ovs-cni attaches extra interfaces to `br0` with an access VLAN.
