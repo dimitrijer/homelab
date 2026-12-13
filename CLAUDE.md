@@ -958,17 +958,14 @@ for Kubernetes): use a JSON `source` for such values (see `linstor-vm`).
   and a LINSTOR (`pvc-...`) resource. Deliberately different: quorum +
   tie-breaker, auto-promote, Piraeus' `suspend-io`/`force-secondary`/
   `retry-connect`, internal metadata on thin LVs, HMAC/verify algorithms.
-- `linstor-vm` disks follow their VM (`DrbdOptions/auto-diskful=10`,
-  `auto-diskful-allow-cleanup`): a VM may run on a node without a replica
-  (diskless, over the DRBD network); after 10 minutes there LINSTOR adds a
-  local replica, resyncs it and drops an unused one. VMs are not pinned to
-  replica nodes, so they never block on scheduling. For a big disk that
-  means a full extra copy (all allocated data) written to whichever node
-  the VM landed on, unthrottled: check that node's free pool space
-  (`linstor sp l`) after moving or starting a large VM, and live-migrate it
-  to a replica node (VMIM `addedNodeSelector`) or abort the copy
-  (`linstor r td <node> <res> --diskless`) if it would not fit. endurance
-  (92 GiB) landed on gimel with 76 GiB free.
+- `linstor-vm` replicas stay where they were placed: a VM may run on a node
+  without a replica (diskless, I/O over the DRBD network), and LINSTOR does
+  not move data after it. `DrbdOptions/auto-diskful` (which made disks follow
+  their VM) is deliberately off: every move meant a full copy of the disk to
+  the new node plus dropping a replica elsewhere, a lot of read/write churn.
+  To move a replica by hand: `linstor r td <node> <res>` (diskless -> diskful
+  on the VM's node), wait for `UpToDate`, then
+  `linstor r td <old node> <res> --diskless` or `linstor r d <old node> <res>`.
 - StorageClass parameters are immutable: to change them, delete the
   StorageClass first (existing PVCs are unaffected), otherwise k3s' apply
   fails and it re-applies every manifest every 15 s. LINSTOR CSI keeps an
@@ -983,8 +980,7 @@ with `placementCount = "3"`) and select it in the VM's
 `dataVolumeTemplates[].spec.storage.storageClassName`. With 3 diskful
 replicas LINSTOR needs no diskless tie-breaker. Do not add a replica to a
 single volume by hand (`linstor resource create`): its resource group still
-says 2, and `auto-diskful-allow-cleanup` trims it back after the next
-toggle. To move an existing VM to 3 copies, copy its disk into a new
+says 2. To move an existing VM to 3 copies, copy its disk into a new
 `linstor-vm-r3` volume (CDI DataVolume with the old PVC as source), or raise
 the count for every volume of a class (`linstor rg modify sc-<uuid>
 --place-count 3` + `linstor rg adjust sc-<uuid>`). Mind the 440G thin pools:

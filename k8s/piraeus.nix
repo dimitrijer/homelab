@@ -237,17 +237,12 @@ in
     allowVolumeExpansion = true;
     volumeBindingMode = "WaitForFirstConsumer";
     reclaimPolicy = "Delete";
-    parameters = commonStorageClassParameters // {
-      # Data follows the VM: a node that has been a diskless primary for
-      # 10 minutes (the VM runs there without a local replica, e.g. after a
-      # live migration or because no replica node had room) gets a local
-      # replica (toggle-disk + resync); then one unused replica elsewhere is
-      # removed again, back to placementCount. 10 minutes is far longer than
-      # a live migration, during which the target is briefly a diskless
-      # primary too.
-      "property.linstor.csi.linbit.com/DrbdOptions/auto-diskful" = "10";
-      "property.linstor.csi.linbit.com/DrbdOptions/auto-diskful-allow-cleanup" = "true";
-    };
+    parameters = commonStorageClassParameters;
+    # Replicas followed the VM; too much churn.
+    # parameters = commonStorageClassParameters // {
+    #   "property.linstor.csi.linbit.com/DrbdOptions/auto-diskful" = "10";
+    #   "property.linstor.csi.linbit.com/DrbdOptions/auto-diskful-allow-cleanup" = "true";
+    # };
   });
 
   linstor-snapshotclass.content = {
