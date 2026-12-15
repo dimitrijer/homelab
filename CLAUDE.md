@@ -1075,9 +1075,11 @@ keys on the boot server, the First-Boot RAM Floor, and
 **VM definitions** (`k8s/vms/`, namespace `vms`): `mkVm { name; cores;
 memory; mac; network; diskSize; diskSerial; uuid; }` renders a Ganeti-like
 netboot VM (the settings above) and its disk PVC `<name>-root`; k3s applies
-them on every boot. Never remove a VM's entry to retire it (k3s may prune what
-disappears from a manifest, and `linstor-vm` deletes the volume with the
-PVC): delete the VM explicitly. Set a production disk's PV to
+them on every boot. k3s' deploy controller also reverts live changes to the
+fields a manifest sets, so VMs use `runStrategy: Manual` (with `Always`,
+`virtctl stop` sets `Halted` and k3s restarts the VM). Never remove a VM's
+entry to retire it (k3s may prune what disappears from a manifest, and
+`linstor-vm` deletes the volume with the PVC): delete the VM explicitly. Set a production disk's PV to
 `persistentVolumeReclaimPolicy: Retain` once it is bound. After editing,
 `kubectl diff -f` the rendered files (`nix-build -A k8s-manifests`) against
 the cluster before the next boot applies them.

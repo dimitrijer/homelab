@@ -46,7 +46,8 @@ let
         kind = "VirtualMachine";
         metadata = { inherit name namespace; };
         spec = {
-          runStrategy = "Always";
+          # k3s reverts live changes: virtctl stop must not touch runStrategy.
+          runStrategy = "Manual";
           preference = { kind = "VirtualMachineClusterPreference"; name = "ganeti"; };
           template = {
             metadata.labels."kubevirt.io/vm" = name;
