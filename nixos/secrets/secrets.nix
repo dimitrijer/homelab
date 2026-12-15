@@ -48,4 +48,9 @@ in
   "paperless-admin-password.age".publicKeys = [ paperless ];
   "atticd-env.age".publicKeys = [ nix-cache ];
   "k3s-token.age".publicKeys = ganetiNodes;
+  "autokuma-env.age".publicKeys = [ uptime-kuma ];
+  "telegram-bot-token.age".publicKeys = [ metrics ];
+  "telegram-chat-id.age".publicKeys = [ metrics ];
+  "betterstack-heartbeat-url.age".publicKeys = [ metrics ];
+  "uptime-kuma-metrics-key.age".publicKeys = [ metrics ];
 }
