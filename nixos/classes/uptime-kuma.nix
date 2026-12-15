@@ -38,7 +38,7 @@ in
   };
 
   # Monitors are edited in uptime-kuma/monitors.nix only: AutoKuma
-  # overwrites UI changes to the monitors it manages (tag "AutoKuma").
+  # overwrites UI changes to the monitors in its state DB.
   systemd.services.autokuma = {
     description = "AutoKuma (Uptime Kuma monitors from Nix)";
     wantedBy = [ "multi-user.target" ];

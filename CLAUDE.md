@@ -1184,8 +1184,10 @@ Who watches whom:
   messages itself. Monitors and the Telegram notification are Nix
   (`nixos/classes/uptime-kuma/monitors.nix`), synced by AutoKuma
   (`autokuma.service`, state in `/var/lib/autokuma`). Edit monitors there
-  only: AutoKuma overwrites UI changes to the monitors it manages (tag
-  `AutoKuma`) and deletes managed monitors that disappear from the file.
+  only: AutoKuma overwrites UI changes to the monitors it manages (listed
+  in its state DB, not tagged) and deletes managed monitors that disappear
+  from the file. A notification's `config` must list every key Uptime Kuma
+  stores (e.g. `applyExisting`), or AutoKuma updates it on every sync.
   Secrets (Kuma login, Telegram, Ganeti RAPI password) are
   `AUTOKUMA__ENV__*` in `autokuma-env.age`, used as
   `{{ get_env(name='AUTOKUMA__ENV__X') }}` (single quotes: AutoKuma
