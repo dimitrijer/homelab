@@ -193,8 +193,8 @@ in
                 ports = [{ name = "http"; containerPort = 9090; }];
                 readinessProbe.httpGet = { path = "/-/ready"; port = "http"; };
                 resources = {
-                  requests = { cpu = "50m"; memory = "128Mi"; };
-                  limits.memory = "512Mi";
+                  requests = { cpu = "50m"; memory = "256Mi"; };
+                  limits.memory = "1Gi";
                 };
                 volumeMounts = [
                   { name = "config"; mountPath = "/etc/prometheus"; }
