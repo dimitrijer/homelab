@@ -6,6 +6,9 @@ let
   domain = "metrics.homelab.tel";
   # Primary addresses of aleph, bet, gimel, dalet (k3s node IPs).
   k3sNodeAddresses = [ "10.1.100.2" "10.1.100.3" "10.1.100.4" "10.1.100.5" ];
+  # uptime-kuma.homelab.tel, which monitors Prometheus and Alertmanager.
+  uptimeKumaAddress = "10.1.98.6";
+  credentials = "/run/credentials/alertmanager.service";
 
   # UID of the (hand-made) default Prometheus datasource in grafana.db.
   # Filled in for dashboards that only have a ''${DS_PROMETHEUS} import
@@ -160,13 +163,87 @@ in
     (ip: ''
       iptables -A nixos-fw -p tcp -s ${ip} --dport 9090 -j nixos-fw-accept
     '')
-    k3sNodeAddresses;
+    k3sNodeAddresses + ''
+    iptables -A nixos-fw -p tcp -s ${uptimeKumaAddress} -m multiport --dports 9090,9093 -j nixos-fw-accept
+  '';
+
+  age.secrets = {
+    telegram-bot-token.file = ../secrets/telegram-bot-token.age;
+    telegram-chat-id.file = ../secrets/telegram-chat-id.age;
+    betterstack-heartbeat-url.file = ../secrets/betterstack-heartbeat-url.age;
+    uptime-kuma-metrics-key = {
+      file = ../secrets/uptime-kuma-metrics-key.age;
+      owner = "prometheus";
+    };
+  };
+
+  # Telegram for every alert; the always-firing Watchdog goes to the Better
+  # Stack heartbeat instead (every minute), which alerts when it stops.
+  services.prometheus.alertmanager = {
+    enable = true;
+    listenAddress = "0.0.0.0";
+    webExternalUrl = "http://${domain}:9093";
+    configuration = {
+      route = {
+        receiver = "telegram";
+        group_by = [ "alertname" "cluster" ];
+        group_wait = "30s";
+        group_interval = "5m";
+        repeat_interval = "4h";
+        routes = [{
+          matchers = [ ''alertname="Watchdog"'' ];
+          receiver = "betterstack";
+          group_wait = "0s";
+          group_interval = "1m";
+          repeat_interval = "1m";
+        }];
+      };
+      receivers = [
+        {
+          name = "telegram";
+          telegram_configs = [{
+            bot_token_file = "${credentials}/telegram-bot-token";
+            chat_id_file = "${credentials}/telegram-chat-id";
+            parse_mode = "HTML";
+            send_resolved = true;
+          }];
+        }
+        {
+          name = "betterstack";
+          webhook_configs = [{
+            url_file = "${credentials}/betterstack-heartbeat-url";
+            send_resolved = false;
+          }];
+        }
+      ];
+    };
+  };
+
+  # amtool (silences, test alerts).
+  environment.systemPackages = [ pkgs.prometheus-alertmanager ];
+
+  # Alertmanager runs as a DynamicUser: hand it the root-owned secrets.
+  systemd.services.alertmanager = {
+    after = [ "agenix-install-secrets.service" ];
+    requires = [ "agenix-install-secrets.service" ];
+    serviceConfig.LoadCredential = map
+      (name: "${name}:${config.age.secrets.${name}.path}")
+      [ "telegram-bot-token" "telegram-chat-id" "betterstack-heartbeat-url" ];
+  };
+  systemd.services.prometheus = {
+    after = [ "agenix-install-secrets.service" ];
+    requires = [ "agenix-install-secrets.service" ];
+  };
 
   services.prometheus = {
     enable = true;
     listenAddress = "0.0.0.0";
     extraFlags = [ "--web.enable-remote-write-receiver" ];
+    alertmanagers = [{
+      static_configs = [{ targets = [ "localhost:${toString config.services.prometheus.alertmanager.port}" ]; }];
+    }];
     rules = [
+      (builtins.toJSON (import ./metrics/alert-rules.nix))
       (builtins.toJSON {
         groups = [{
           name = "kubevirt-compat";
@@ -208,6 +285,17 @@ in
           regex = "([^.]+)\\..*";
           target_label = "node";
         }];
+      }
+      # Uptime Kuma's own metrics (up = it is alive), API key as password.
+      {
+        job_name = "uptime-kuma";
+        scrape_interval = "60s";
+        scheme = "https";
+        static_configs = [{ targets = [ "uptime-kuma.homelab.tel" ]; }];
+        basic_auth = {
+          username = "prometheus";
+          password_file = config.age.secrets.uptime-kuma-metrics-key.path;
+        };
       }
       {
         job_name = "ganeti";

@@ -1175,6 +1175,39 @@ QEMU runs non-root and sandboxed under libvirt. To check, diff a VM's
 QEMU `/proc/<pid>/cmdline` (`pgrep -f "guest=vms_<name>"` on its node) with
 the command line the same settings produce elsewhere.
 
+## Monitoring and Alerting
+
+Who watches whom:
+
+- **Uptime Kuma** (`uptime-kuma` VM) checks the services, nodes, k8s API
+  VIP, boot server, Prometheus and Alertmanager, and sends Telegram
+  messages itself. Monitors and the Telegram notification are Nix
+  (`nixos/classes/uptime-kuma/monitors.nix`), synced by AutoKuma
+  (`autokuma.service`, state in `/var/lib/autokuma`). Edit monitors there
+  only: AutoKuma overwrites UI changes to the monitors it manages (tag
+  `AutoKuma`) and deletes managed monitors that disappear from the file.
+  Secrets (Kuma login, Telegram, Ganeti RAPI password) are
+  `AUTOKUMA__ENV__*` in `autokuma-env.age`, used as
+  `{{ get_env(name='AUTOKUMA__ENV__X') }}` (single quotes: AutoKuma
+  JSON-escapes values before rendering them).
+- **Prometheus + Alertmanager** (`metrics` VM) alert to Telegram. Rules in
+  `nixos/classes/metrics/alert-rules.nix` (promtool-checked at build time);
+  they also scrape Uptime Kuma (`up{job="uptime-kuma"}`, API key in
+  `uptime-kuma-metrics-key.age`). Silence: `amtool --alertmanager.url
+  http://metrics.homelab.tel:9093 silence add alertname=... --duration 2h`
+  (from the metrics VM or uptime-kuma; 9093 is open to those only).
+- **Better Stack** (outside the homelab) watches the alerting itself: the
+  always-firing `Watchdog` alert is routed to a Better Stack heartbeat
+  (`betterstack-heartbeat-url.age`) every minute. No ping for period +
+  grace (5 + 5 min) means Prometheus, Alertmanager, the metrics VM, the
+  cluster or the home network is down; Better Stack then alerts by e-mail /
+  app (not Telegram).
+- **`cluster-verify`** (see k3s above) is the interactive check.
+
+A VM stopped on purpose: `kubectl -n vms label vm <name>
+homelab.tel/stopped-ok=true` (`KubeVirtVMNotRunning` and `cluster-verify`
+skip it); remove the label (`homelab.tel/stopped-ok-`) when it runs again.
+
 ## Performance Tuning
 
 Kernel parameters in `nixos/classes/ganeti-node.nix` optimized for DRBD replication:
