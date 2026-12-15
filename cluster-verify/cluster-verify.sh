@@ -224,9 +224,9 @@ begin "virtual machines"
 if get vms kubectl get vm -A -o json; then
   kjq '
     .items[] | "vm \(.metadata.namespace)/\(.metadata.name)" as $v |
-    select(.metadata.annotations["homelab.tel/stopped-ok"] != "true") |
+    select(.metadata.labels["homelab.tel/stopped-ok"] != "true") |
     select(.status.printableStatus != "Running" or ([.status.conditions[]? | select(.type == "Ready")][0].status != "True")) |
-    out("ERROR"; "\($v): \(.status.printableStatus // "unknown") (kubectl annotate vm ... homelab.tel/stopped-ok=true if intended)")
+    out("ERROR"; "\($v): \(.status.printableStatus // "unknown") (kubectl label vm ... homelab.tel/stopped-ok=true if intended)")
   ' <<<"$vms" | report
 fi
 if get vmis kubectl get vmi -A -o json; then

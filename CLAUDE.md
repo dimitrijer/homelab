@@ -918,7 +918,8 @@ generator; resource names, minors and ports do not overlap).
   (nodes, pools, DRBD states, error reports), PVCs, VMs, k3s manifests
   failing to apply. In `nix-shell` and on the nodes (re-runs itself with
   sudo there). A VM stopped on purpose:
-  `kubectl -n vms annotate vm <name> homelab.tel/stopped-ok=true`.
+  `kubectl -n vms label vm <name> homelab.tel/stopped-ok=true` (also
+  silences the KubeVirtVMNotRunning alert).
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
   with just the `~homelab.tel` routing domain the file has no nameserver and
