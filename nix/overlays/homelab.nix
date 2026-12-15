@@ -20,6 +20,10 @@ self: super: {
   # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU).
   virt-launcher-homelab = self.callPackage ../../virt-launcher { };
 
+  # LINSTOR client run in the controller pod, and the cluster health check.
+  linstor-kubectl = self.callPackage ../../cluster-verify/linstor.nix { };
+  cluster-verify = self.callPackage ../../cluster-verify { };
+
   # virtctl matching the deployed KubeVirt (upstream release binary).
   virtctl = self.callPackage ../../virtctl { };
 

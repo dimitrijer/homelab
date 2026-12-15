@@ -388,6 +388,7 @@ in
 
       environment.systemPackages = with pkgs;
         [
+          cluster-verify
           python3
           git
           ethtool

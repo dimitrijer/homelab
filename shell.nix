@@ -1,9 +1,10 @@
 # Tools to operate the k3s cluster from a workstation:
 #
-#   nix-shell        # kubectl, virtctl, linstor
+#   nix-shell        # kubectl, virtctl, linstor, cluster-verify
 #   kubectl -n vms get vm
 #   virtctl -n vms vnc navidrome
 #   linstor sp l
+#   cluster-verify   # gnt-cluster verify for k3s; -q: problems only
 #
 # Uses ~/.kube/config unless KUBECONFIG is set (setup: CLAUDE.md, "k3s",
 # remote access). Pinned nixpkgs from nix/, like the images.
@@ -22,19 +23,9 @@ let
       executable = true;
     }} $out/bin/virtctl
   '';
-
-  # The LINSTOR API (linstor-controller:3370) is only reachable inside the
-  # cluster: run the controller pod's own client, which always matches the
-  # controller's version.
-  linstor = pkgs.writeShellScriptBin "linstor" ''
-    tty=()
-    if [ -t 0 ] && [ -t 1 ]; then tty=(-it); else tty=(-i); fi
-    exec ${pkgs.kubectl}/bin/kubectl -n piraeus-datastore exec "''${tty[@]}" \
-      deploy/linstor-controller -- linstor "$@"
-  '';
 in
 pkgs.mkShell {
-  packages = [ pkgs.kubectl virtctl linstor ];
+  packages = [ pkgs.kubectl virtctl pkgs.linstor-kubectl pkgs.cluster-verify ];
 
   shellHook = ''
     export KUBECONFIG="''${KUBECONFIG:-$HOME/.kube/config}"

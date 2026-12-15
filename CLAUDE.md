@@ -267,6 +267,7 @@ self: super: {
 │   └── default.nix            # KubeVirt virt-launcher image running qemu-minimal
 ├── virtctl/
 │   └── default.nix            # virtctl release binary at the KubeVirt version
+├── cluster-verify/            # k3s health check, `linstor` kubectl wrapper
 └── k8s/                        # k3s auto-deploy manifests (services.k3s.manifests)
     ├── default.nix            # merges the files below
     ├── versions.nix           # KubeVirt/CDI versions (shared with virt-launcher/)
@@ -911,6 +912,13 @@ generator; resource names, minors and ports do not overlap).
   KubeVirt version (release binary, hash to update with `k8s/versions.nix`)
   and `linstor` (a wrapper running the controller pod's client via
   `kubectl exec`); KUBECONFIG defaults to `~/.kube/config`.
+- Health check: `cluster-verify` (`-q`: problems only; exit 1 on any
+  ERROR), the `gnt-cluster verify` of the k3s cluster: API, nodes,
+  workloads, pods, KubeVirt/CDI/Piraeus CRs, kube-vip lease, LINSTOR
+  (nodes, pools, DRBD states, error reports), PVCs, VMs, k3s manifests
+  failing to apply. In `nix-shell` and on the nodes (re-runs itself with
+  sudo there). A VM stopped on purpose:
+  `kubectl -n vms annotate vm <name> homelab.tel/stopped-ok=true`.
 - CoreDNS forwards to the host's `/run/systemd/resolve/resolv.conf`. It only
   lists the router because br0 has `DNSDefaultRoute = true` (`ganeti.nix`);
   with just the `~homelab.tel` routing domain the file has no nameserver and
