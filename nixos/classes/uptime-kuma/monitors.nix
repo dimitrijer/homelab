@@ -51,6 +51,8 @@ in
       telegramChatID = env "TELEGRAM_CHAT_ID";
       telegramSendSilently = false;
       telegramProtectContent = false;
+      # Kuma stores it; without it AutoKuma sees a diff every sync.
+      applyExisting = false;
     };
   };
 
