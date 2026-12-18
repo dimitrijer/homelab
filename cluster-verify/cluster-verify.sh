@@ -17,8 +17,8 @@ case "${1:-}" in
   *) usage; exit 2 ;;
 esac
 
-# On a node the admin kubeconfig is root-only.
-if [ -z "${KUBECONFIG:-}" ] && [ ! -r "$HOME/.kube/config" ] && [ -e /etc/rancher/k3s/k3s.yaml ]; then
+# On a node the admin kubeconfig is root-only (and KUBECONFIG points at it).
+if [ ! -r "${KUBECONFIG:-$HOME/.kube/config}" ] && [ -e /etc/rancher/k3s/k3s.yaml ]; then
   if [ -r /etc/rancher/k3s/k3s.yaml ]; then
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
   else
