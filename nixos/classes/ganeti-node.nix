@@ -163,7 +163,11 @@ in
       # QEMU), imported into containerd by k3s at startup; virt-operator is
       # pointed at it in k8s/kubevirt.nix. No registry: the image changes
       # with the node image, i.e. with every nixpkgs bump.
-      services.k3s.images = [ pkgs.virt-launcher-homelab ];
+      # Same for the LINSTOR image, used in k8s/piraeus.nix.
+      services.k3s.images = [
+        pkgs.virt-launcher-homelab
+        pkgs.piraeus-server-homelab
+      ];
 
       # DRBD resource/connection/disk states and statistics for Prometheus.
       services.drbd-reactor = {

@@ -20,6 +20,9 @@ self: super: {
   # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU).
   virt-launcher-homelab = self.callPackage ../../virt-launcher { };
 
+  # LINSTOR controller/satellite image for Piraeus, without a base image.
+  piraeus-server-homelab = self.callPackage ../../piraeus-server { };
+
   # LINSTOR client run in the controller pod, and the cluster health check.
   linstor-kubectl = self.callPackage ../../cluster-verify/linstor.nix { };
   cluster-verify = self.callPackage ../../cluster-verify { };

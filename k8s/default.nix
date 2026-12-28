@@ -14,7 +14,7 @@
 // (import ./multus.nix { inherit (pkgs) fetchurl runCommand; })
 // (import ./snapshot-controller.nix { inherit (pkgs) fetchurl runCommand; })
 // (import ./piraeus.nix {
-  inherit (pkgs) fetchurl lib writeText;
+  inherit (pkgs) fetchurl lib writeText piraeus-server-homelab;
   inherit replicationAddresses;
 })
 // (import ./vms { inherit (pkgs) writeText; })

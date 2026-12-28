@@ -24,6 +24,7 @@ in
     drbd-reactor
     prometheus-ganeti-exporter
     virt-launcher-homelab
+    piraeus-server-homelab
     cluster-verify;
 
   nginx = import ./nginx/default.nix { pkgs = pkgs.pkgsCross.aarch64-multiplatform; };

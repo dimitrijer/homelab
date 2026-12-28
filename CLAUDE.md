@@ -265,6 +265,8 @@ self: super: {
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 ├── virt-launcher/
 │   └── default.nix            # KubeVirt virt-launcher image running qemu-minimal
+├── piraeus-server/
+│   └── default.nix            # LINSTOR image for Piraeus, all Nix (no base image)
 ├── virtctl/
 │   └── default.nix            # virtctl release binary at the KubeVirt version
 ├── cluster-verify/            # k3s health check, `linstor` kubectl wrapper
@@ -998,6 +1000,26 @@ each replica costs space on one more node.
 Diskless members: a `Diskless` resource with flag `TIE_BREAKER` holds no
 data (no LV in `pool_gnt`) and only votes for quorum next to 2 replicas;
 LINSTOR adds, moves and drops it as replicas move.
+
+**LINSTOR image** (`piraeus-server/`, `nix-build -A piraeus-server-homelab`):
+LINSTOR 1.36.0 (LINBIT's release jars) in an image built entirely by Nix, a
+stand-in for `quay.io/piraeusdatastore/piraeus-server` with the same entry
+point and paths. It is a `localhost/` image that no registry serves,
+preloaded through `services.k3s.images`: before the manifests name a new
+tag, import it on every node (`gunzip -c <image> | ssh <node> sudo k3s ctr
+images import -`). Controller and satellites must run the same LINSTOR
+version. `k8s/piraeus.nix` overrides the image of five containers:
+`run-migration` and `linstor-controller` (LinstorCluster),
+`setup-lvm-configuration` and `linstor-satellite`
+(LinstorSatelliteConfiguration) and the `linstor-node-interfaces` Job.
+Never put `udevadm` in the image (LINSTOR would wait for udev).
+
+Backing up LINSTOR's database by hand: name the CRDs' storage version
+(`kubectl get <plural>.<version>.internal.linstor.linbit.com -o yaml`). A
+plain `kubectl get` returns another version and silently drops fields (e.g.
+the DRBD ports), and LINSTOR refuses to start from such a copy. The image's
+`runMigration` does it right before a schema upgrade (Secret
+`linstor-backup-for-<controller pod>`).
 
 LINSTOR CLI: `kubectl -n piraeus-datastore exec deploy/linstor-controller -- linstor ...`
 

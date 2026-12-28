@@ -21,13 +21,18 @@
 #   - Satellites use the host network, so DRBD replication does not depend
 #     on the satellite pod, and replicate over the secondary (DRBD) network
 #     via a LINSTOR node interface named "data" (PrefNic).
-{ fetchurl, lib, writeText, replicationAddresses }:
+{ fetchurl, lib, writeText, piraeus-server-homelab, replicationAddresses }:
 
 let
   operatorVersion = "v2.12.1";
-  # LINSTOR client for the node-interface job; same image/tag the operator
-  # deploys for the controller (config/manager/0_piraeus_datastore_images.yaml).
-  linstorImage = "quay.io/piraeusdatastore/piraeus-server:v1.35.3";
+  # Our LINSTOR 1.36.0 image (../piraeus-server) for the controller, the
+  # satellites and the node-interface job, instead of the operator's default
+  # (v1.35.3 in operator v2.12.1). 1.35.3 can report a new, still empty
+  # replica as UpToDate (fixed by linstor-server commit 92a6142225). Drop the
+  # overrides once a Piraeus release ships LINSTOR >= 1.36.0. Controller and
+  # satellites must run the same version. The image is only preloaded
+  # (services.k3s.images), so it must be on a node before it is used there.
+  linstorImage = "${piraeus-server-homelab.imageName}:${piraeus-server-homelab.imageTag}";
 
   namespace = "piraeus-datastore";
   storagePool = "nvme-thin";
@@ -87,6 +92,11 @@ in
       "PeerDevice/c-max-rate" = "4194304";
       "PeerDevice/c-min-rate" = "0";
     };
+    spec.controller.podTemplate.spec = {
+      # Backs up LINSTOR's database into a Secret, then migrates it.
+      initContainers = [{ name = "run-migration"; image = linstorImage; }];
+      containers = [{ name = "linstor-controller"; image = linstorImage; }];
+    };
     spec.highAvailabilityController.podTemplate.spec.containers = [{
       name = "ha-controller";
       image = "quay.io/piraeusdatastore/piraeus-ha-controller@sha256:4ba41bf7d97c5fe3fe60701a13ee77bf3467066ffbe4f7d14d740de82dc9f21e";
@@ -132,9 +142,11 @@ in
         initContainers = [
           { name = "drbd-module-loader"; "$patch" = "delete"; }
           { name = "drbd-shutdown-guard"; "$patch" = "delete"; }
+          { name = "setup-lvm-configuration"; image = linstorImage; }
         ];
         containers = [
           { name = "drbd-reactor"; "$patch" = "delete"; }
+          { name = "linstor-satellite"; image = linstorImage; }
         ];
         volumes = [
           { name = "lib-modules"; "$patch" = "delete"; }
