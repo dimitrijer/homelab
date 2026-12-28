@@ -398,7 +398,9 @@ Microsoft's keys pre-enrolled): on edk2 202611 that step hangs forever when
 SMM is not required. To try it again after a nixpkgs bump, re-enable it in
 `nix/overlays/ovmf.nix`. If the build sits in `edk2-vars-generator.py`, with
 a `qemu-system-x86_64 -machine q35,accel=tcg` process at 100% CPU for more
-than a few minutes, it is still broken.
+than a few minutes, it is still broken. The 202611 `OVMF-nosmm` itself does
+not boot either: under plain QEMU (q35 or pc, KVM or TCG) it never gets to its
+boot manager, while nixpkgs' `OVMF` and `OVMFFull` do.
 
 When updating nixpkgs:
 1. Build Ganeti (`nix-build -A ganeti`): its test suite always runs, so this
