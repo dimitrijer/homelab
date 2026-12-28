@@ -1,0 +1,94 @@
+NAME="CentOS Stream"
+VERSION="9"
+ID="centos"
+---RPM
+---
+qemu:x:107:107:user:/home/qemu:/bin/bash
+root:x:0:0:root:/root:/bin/bash
+qemu:x:107:
+root:x:0:
+---CAPS
+/usr/bin/virt-launcher-monitor cap_net_bind_service=ep
+---
+-rwxr-xr-x 1 root root  1098672 Jan  1  2000 /usr/bin/container-disk
+-r-xr-xr-x 1 root root     2863 Jan  1  2000 /usr/bin/node-labeller.sh
+-rwxr-xr-x 1 root root    98616 Aug 31 14:06 /usr/bin/virt-admin
+-rwxr-xr-x 1 root root 46077856 Jan  1  2000 /usr/bin/virt-freezer
+-rwxr-xr-x 1 root root    28176 Aug 31 14:06 /usr/bin/virt-host-validate
+-rwxr-xr-x 1 root root 56658912 Jan  1  2000 /usr/bin/virt-launcher
+-rwxr-xr-x 1 root root   919656 Jan  1  2000 /usr/bin/virt-launcher-monitor
+-rwxr-xr-x 1 root root    15632 Aug 31 14:06 /usr/bin/virt-pki-query-dn
+-rwxr-xr-x 1 root root    40520 Aug 31 14:06 /usr/bin/virt-pki-validate
+-rwxr-xr-x 1 root root 23243136 Jan  1  2000 /usr/bin/virt-probe
+-rwxr-xr-x 1 root root    23872 Aug 31 14:06 /usr/bin/virt-qemu-run
+-rwxr-xr-x 1 root root    32256 Aug 31 14:06 /usr/bin/virt-ssh-helper
+-rwxr-xr-x 1 root root  7821440 Jan  1  2000 /usr/bin/virt-tail
+-rwxr-xr-x 1 root root     3136 Aug 31 14:05 /usr/bin/virt-xml-validate
+
+/:
+total 4
+drwxr-xr-x   1 root  root   39 Dec 28 09:59 .
+drwxr-xr-x   1 root  root   39 Dec 28 09:59 ..
+-r-xr-xr-x   1 root  root    8 Jan  1  2000 .version
+dr-xr-xr-x   2 root  root    6 Jun 25  2024 afs
+lrwxrwxrwx   1 root  root    7 Jun 25  2024 bin -> usr/bin
+dr-xr-xr-x   1 root  root    6 Jun 25  2024 boot
+drwxr-xr-x   5 root  root  340 Dec 28 09:59 dev
+drwxr-xr-x   1 qemu  qemu   34 Dec 28 09:59 etc
+drwxr-xr-x   1 root  root    6 Jun 25  2024 home
+lrwxrwxrwx   1 root  root    7 Jun 25  2024 lib -> usr/lib
+lrwxrwxrwx   1 root  root    9 Jun 25  2024 lib64 -> usr/lib64
+drwxr-xr-x   2 root  root    6 Jun 25  2024 media
+drwxr-xr-x   2 root  root    6 Jun 25  2024 mnt
+drwxr-xr-x   1 root  root   19 Jan  1  1970 nix
+drwxr-xr-x   2 root  root    6 Jun 25  2024 opt
+dr-xr-xr-x 656 65534 65534   0 Dec 28 09:59 proc
+dr-xr-x---   1 root  root    6 Jun 25  2024 root
+drwxr-xr-x   1 root  root   27 Dec 28 09:59 run
+lrwxrwxrwx   1 root  root    8 Jun 25  2024 sbin -> usr/sbin
+drwxr-xr-x   2 root  root    6 Jun 25  2024 srv
+dr-xr-xr-x  13 65534 65534   0 Dec 28 09:59 sys
+drwxrwxrwt   1 root  root    6 Jun 25  2024 tmp
+drwxr-xr-x   1 root  root   21 Jan  1  1980 usr
+drwxr-xr-x   1 root  root   17 Jan  1  2000 var
+
+/etc/libvirt:
+total 24
+drwxr-xr-x 1 qemu qemu   19 Jan  1  2000 .
+drwxr-xr-x 1 qemu qemu   34 Dec 28 09:59 ..
+drwxr-xr-x 2 qemu qemu   18 Jan  1  2000 hooks
+-rw-r--r-- 1 root root  450 Dec  1  2025 libvirt-admin.conf
+-rw-r--r-- 1 root root  547 Dec  1  2025 libvirt.conf
+drwx------ 3 root root   23 Aug 31 14:06 qemu
+-rw-r--r-- 1 root root 2169 Aug 31 14:05 qemu-lockd.conf
+-r-xr-xr-x 1 root root  183 Jan  1  2000 qemu.conf
+-rw-r--r-- 1 root root 4095 Dec  1  2025 virtlogd.conf
+-r-xr-xr-x 1 root root   55 Jan  1  2000 virtqemud.conf
+
+/usr/share/OVMF:
+total 4
+drwxr-xr-x 2 root root  103 Nov 18  2025 .
+drwxr-xr-x 1 root root 4096 Jun 25  2024 ..
+lrwxrwxrwx 1 root root   33 Nov 18  2025 OVMF_CODE.secboot.fd -> ../edk2/ovmf/OVMF_CODE.secboot.fd
+lrwxrwxrwx 1 root root   25 Nov 18  2025 OVMF_VARS.fd -> ../edk2/ovmf/OVMF_VARS.fd
+lrwxrwxrwx 1 root root   33 Nov 18  2025 OVMF_VARS.secboot.fd -> ../edk2/ovmf/OVMF_VARS.secboot.fd
+lrwxrwxrwx 1 root root   26 Nov 18  2025 UefiShell.iso -> ../edk2/ovmf/UefiShell.iso
+
+/usr/share/edk2:
+total 8
+drwxr-xr-x 3 root root   18 Nov 18  2025 .
+drwxr-xr-x 1 root root 4096 Jun 25  2024 ..
+drwxr-xr-x 2 root root 4096 Nov 18  2025 ovmf
+
+/usr/share/qemu/firmware:
+total 20
+drwxr-xr-x 2 root root 187 Nov 18  2025 .
+drwxr-xr-x 4 root root  40 Nov 18  2025 ..
+-rw-r--r-- 1 root root 776 Nov 18  2025 30-edk2-ovmf-x64-sb-enrolled.json
+-rw-r--r-- 1 root root 728 Nov 18  2025 40-edk2-ovmf-x64-sb.json
+-rw-r--r-- 1 root root 717 Nov 18  2025 50-edk2-ovmf-x64-nosb.json
+-rw-r--r-- 1 root root 493 Nov 18  2025 60-edk2-ovmf-x64-amdsev.json
+-rw-r--r-- 1 root root 505 Nov 18  2025 60-edk2-ovmf-x64-inteltdx.json
+483M	/usr
+886M	/nix/store
+uid=0(root) gid=0(root) groups=0(root)

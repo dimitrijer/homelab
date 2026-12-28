@@ -1,0 +1,18 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachineInstance
+metadata: { name: t1, namespace: vlstudy, uid: 11111111-2222-3333-4444-555555555555 }
+spec:
+  architecture: amd64
+  domain:
+    firmware: { uuid: 5d307ca9-b3ef-428c-8861-06e72d69f223, serial: e4686d2c-6e8d-4335-b8fd-81bee22f4815 }
+    machine: { type: q35 }
+    cpu: { cores: 2, sockets: 1, threads: 1, model: Skylake-Client-v3 }
+    memory: { guest: 256Mi }
+    resources: { requests: { memory: 256Mi } }
+    devices:
+      autoattachPodInterface: false
+      disableHotplug: true
+      inputs: [ { name: tablet, type: tablet, bus: usb } ]
+      disks: [ { name: root, serial: t1-root, bootOrder: 1, disk: { bus: virtio } } ]
+  networks: []
+  volumes: [ { name: root, emptyDisk: { capacity: 64Mi } } ]
