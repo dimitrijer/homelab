@@ -121,5 +121,8 @@ dockerTools.buildLayeredImage {
     Env = [ "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" ];
   };
 
-  passthru = { inherit kubevirt kubevirtVersion monitorLayer tools; };
+  passthru = {
+    inherit kubevirt kubevirtVersion monitorLayer tools;
+    test = callPackage ./test.nix { };
+  };
 }

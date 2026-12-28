@@ -266,7 +266,8 @@ self: super: {
 ├── virt-launcher/
 │   ├── default.nix            # KubeVirt virt-launcher image, all Nix (no base image)
 │   ├── kubevirt.nix           # KubeVirt's launcher programs, built from source
-│   └── monitor-layer.py       # image layer holding the file capability
+│   ├── monitor-layer.py       # image layer holding the file capability
+│   └── test.nix, test.sh      # podman checks, live migration between two images
 ├── piraeus-server/
 │   └── default.nix            # LINSTOR image for Piraeus, all Nix (no base image)
 ├── virtctl/
@@ -410,8 +411,8 @@ When updating nixpkgs:
    and Binary Cache Hygiene" below)
 4. Test at least one full netboot image build
 5. A QEMU change also changes KubeVirt's virt-launcher image
-   (`virt-launcher-homelab`), and so does a libvirt or Go bump: smoke-test it
-   with podman (see "Same QEMU as Ganeti" below) before rolling the nodes
+   (`virt-launcher-homelab`), and so does a libvirt or Go bump: run its podman
+   checks (see "Same QEMU as Ganeti" below) before rolling the nodes
 
 ## Build Speed and Binary Cache Hygiene
 
@@ -1209,10 +1210,12 @@ Consequences:
   `virtctl/default.nix` and `shell.nix` together. Compare upstream's
   `cmd/virt-launcher/BUILD.bazel` between the two versions for new files or
   programs in the image.
-- Quick check of a new image without the cluster:
-  `podman load < $(nix-build -A virt-launcher-homelab)`, then run
-  `virtlogd -d; virtqemud -d; virsh domcapabilities --machine q35` in it
-  (with `--privileged --device /dev/kvm --user 0`).
+- Check a new image without the cluster (needs podman and `/dev/kvm`):
+  `podman load -i $(nix-build -A virt-launcher-homelab)`, then
+  `$(nix-build -A virt-launcher-homelab.test)/bin/test-virt-launcher <image>
+  [<image on the nodes>]`. With two images it diffs libvirt's capabilities,
+  the domain XML, the QEMU command line and the hardware a Linux guest sees,
+  and live-migrates between them in both directions.
 
 Guest-visible differences that remain: SMBIOS family `KubeVirt` (KubeVirt
 fills it in), no parallel port or empty SATA CD-ROM, `vmport=off`, a
