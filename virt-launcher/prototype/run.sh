@@ -1,6 +1,0 @@
-S=localhost/kubevirt/virt-launcher-homelab:v1.10.0-qemu11.1.2; N=localhost/vlstudy-skel:1; B=/tmp/opencode/vl-study
-run(){ n=$1; i=$2; shift 2; podman rm -f -t 0 vlstudy-$n >/dev/null 2>&1; podman unshare rm -rf $B/run/$n; mkdir -p $B/run/$n/{priv,pub,eph,lv} $B/run/shared; chmod -R 777 $B/run/$n $B/run/shared 2>/dev/null
-podman run -d --name vlstudy-$n --network none --user 107:107 --cap-drop all --cap-add net_bind_service --security-opt no-new-privileges --device /dev/kvm "$@" \
- -v $B/fakecg:/sys/fs/cgroup:ro -v $B/run/shared:/shared -v $B/run:/allrun -v $B/run/$n/priv:/var/run/kubevirt-private -v $B/run/$n/pub:/var/run/kubevirt -v $B/run/$n/eph:/var/run/kubevirt-ephemeral-disks -v $B/run/$n/lv:/var/run/libvirt \
- -e XDG_CACHE_HOME=/var/run/kubevirt-private -e XDG_CONFIG_HOME=/var/run/kubevirt-private -e XDG_RUNTIME_DIR=/var/run -e POD_NAME=$n ${VMI:+-e STANDALONE_VMI="$VMI"} \
- --entrypoint /usr/bin/virt-launcher-monitor $i --qemu-timeout 300s --name t1 --uid 11111111-2222-3333-4444-555555555555 --namespace vlstudy --kubevirt-share-dir /var/run/kubevirt --ephemeral-disk-dir /var/run/kubevirt-ephemeral-disks --container-disk-dir /var/run/kubevirt/container-disks --grace-period-seconds 15 --hook-sidecars 0 --ovmf-path /usr/share/edk2/ovmf --disk-memory-limit 2097152000 --hypervisor kvm --run-as-nonroot --image-volume >/dev/null; }

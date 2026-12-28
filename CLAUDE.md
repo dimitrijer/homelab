@@ -264,7 +264,9 @@ self: super: {
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 ├── virt-launcher/
-│   └── default.nix            # KubeVirt virt-launcher image running qemu-minimal
+│   ├── default.nix            # KubeVirt virt-launcher image, all Nix (no base image)
+│   ├── kubevirt.nix           # KubeVirt's launcher programs, built from source
+│   └── monitor-layer.py       # image layer holding the file capability
 ├── piraeus-server/
 │   └── default.nix            # LINSTOR image for Piraeus, all Nix (no base image)
 ├── virtctl/
@@ -408,14 +410,15 @@ When updating nixpkgs:
    and Binary Cache Hygiene" below)
 4. Test at least one full netboot image build
 5. A QEMU change also changes KubeVirt's virt-launcher image
-   (`virt-launcher-homelab`): smoke-test it with podman (see "Same QEMU as
-   Ganeti" below) before rolling the nodes
+   (`virt-launcher-homelab`), and so does a libvirt or Go bump: smoke-test it
+   with podman (see "Same QEMU as Ganeti" below) before rolling the nodes
 
 ## Build Speed and Binary Cache Hygiene
 
 Rebuilding `ganeti-node` after a nixpkgs bump should only compile what is
 genuinely custom: ganeti (+ its tests), qemu-minimal, OVMF-nosmm, the
-drbd module + utils, drbd-reactor, and the per-image
+drbd module + utils, drbd-reactor, KubeVirt's launcher programs (~4 min of Go),
+the LINSTOR and virt-launcher images, and the per-image
 kernel-modules/initrd/squashfs steps. Everything else must come from
 cache.nixos.org. Measure with:
 
@@ -1141,7 +1144,8 @@ paperless, uptime-kuma, adguard-home, jellyfin, metrics, nix-cache):
    `/dev/drbdN` (`type: BlockDevice`) as the source, the PVC as a
    `volumeDevice`, `dd bs=4M conv=sparse,fsync`, then compare `sha256sum`
    of both (the virt-launcher image is preloaded and has coreutils:
-   `imagePullPolicy: Never`). Pin the Job with a `nodeSelector`, not
+   `imagePullPolicy: Never`; it runs as user 107 unless the Job sets
+   `runAsUser: 0`). Pin the Job with a `nodeSelector`, not
    `nodeName`: `nodeName` skips the scheduler, so a `WaitForFirstConsumer`
    PVC never binds. 20 GiB (6.5 GB of data) took ~5 min plus ~4 min of
    checksums; the checksums read the whole disk twice (60 GiB: ~27 min in
@@ -1163,29 +1167,52 @@ paperless, uptime-kuma, adguard-home, jellyfin, metrics, nix-cache):
 
 **Same QEMU as Ganeti** (`virt-launcher/`): virt-operator deploys
 `pkgs.virt-launcher-homelab` instead of quay.io's virt-launcher
-(`VIRT_LAUNCHER_IMAGE`, patched into `kubevirt-operator.yaml`). It is
-upstream's image, pinned by digest, with `/usr/libexec/qemu-kvm` a symlink to
-`qemu-minimal`, so VMs and Ganeti instances run the same store path and
-KubeVirt's `q35` is Ganeti's `pc-q35-<qemu version>` (also HPET etc.); the
-image's own libvirt (11.10) drives it. virt-handler's node-labeller uses the
-image too, so node labels (`machine-type.node.kubevirt.io/...`) come from
-qemu-minimal. The image (~410 MB) is preloaded by `services.k3s.images`
-(imported at k3s start, ~2 min, pinned against image GC) and never pulled.
+(`VIRT_LAUNCHER_IMAGE`, patched into `kubevirt-operator.yaml`). It is built
+entirely by Nix: KubeVirt's launcher programs from source at the version in
+`k8s/versions.nix`, nixpkgs' own libvirt, and `/usr/libexec/qemu-kvm` a
+symlink to `qemu-minimal`, so VMs and Ganeti instances run the same store path
+and KubeVirt's `q35` is Ganeti's `pc-q35-<qemu version>` (also HPET etc.).
+virt-handler's node-labeller uses the image too, so node labels
+(`machine-type.node.kubevirt.io/...`) come from qemu-minimal. The image
+(~400 MB) is preloaded by `services.k3s.images` (imported at k3s start,
+~2 min, pinned against image GC) and never pulled.
+
+What the image has to get right:
+- `virt-launcher-monitor` carries the file capability
+  `cap_net_bind_service=ep`; without it no VM pod starts. Store paths cannot
+  hold it, so `monitor-layer.py` writes that layer.
+- nixpkgs' libvirt has its configuration in `/var/lib/libvirt`. The `hooks`
+  link there makes it call KubeVirt's migration hook; without it migrations
+  still work but skip KubeVirt's changes to the domain XML.
+- Not in the image, as no VM uses them: TPM (swtpm), virtiofs, the passt
+  network binding, Secure Boot. EFI without Secure Boot
+  (`efi: { secureBoot: false }`) works, with nixpkgs' `OVMF`.
+
 Consequences:
-- Rolling out a new image (nixpkgs bump, i.e. QEMU change): the first node
-  booted into it re-applies the operator manifest, so virt-handler on nodes
-  still running the old image waits in `Init:ErrImagePull` until they reboot.
-  Finish the rolling reboot.
+- The tag is `<kubevirt>-qemu<qemu>-<revision>`. Bump `revision` in
+  `virt-launcher/default.nix` for a change that must reach running VMs
+  without a KubeVirt or QEMU update; other rebuilds keep the tag, and each
+  node runs the image it booted with.
+- Rolling out a new tag: the first node booted into it re-applies the
+  operator manifest. On nodes without the new image, virt-handler then waits
+  in `Init:ErrImagePull` and VMs neither start nor migrate there, until they
+  reboot. To avoid that, import the image on every node beforehand:
+  `gunzip -c $(nix-build -A virt-launcher-homelab) | ssh <node> sudo k3s ctr
+  images import -`. A k3s restart on a node still on the old node image
+  applies the old manifest again (k3s applies all its manifests once when it
+  starts).
 - Live migration only works between launchers whose QEMU knows the VM's
   machine type: a QEMU bump keeps older `pc-q35-*` versions, so running VMs
   migrate; a VM keeps its machine version until restarted.
-- Bumping KubeVirt: update `k8s/versions.nix`, the virt-launcher
-  `imageDigest`/`hash` in `virt-launcher/default.nix` and the virtctl
-  `hash` in `virtctl/default.nix` together.
+- Bumping KubeVirt: update `k8s/versions.nix`, the source `hash` in
+  `virt-launcher/kubevirt.nix` and the virtctl `hash` in
+  `virtctl/default.nix` and `shell.nix` together. Compare upstream's
+  `cmd/virt-launcher/BUILD.bazel` between the two versions for new files or
+  programs in the image.
 - Quick check of a new image without the cluster:
   `podman load < $(nix-build -A virt-launcher-homelab)`, then run
   `virtlogd -d; virtqemud -d; virsh domcapabilities --machine q35` in it
-  (with `--privileged --device /dev/kvm`).
+  (with `--privileged --device /dev/kvm --user 0`).
 
 Guest-visible differences that remain: SMBIOS family `KubeVirt` (KubeVirt
 fills it in), no parallel port or empty SATA CD-ROM, `vmport=off`, a

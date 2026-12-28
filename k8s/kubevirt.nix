@@ -3,7 +3,7 @@
 # lockstep with KubeVirt (CDI 1.67 <-> KubeVirt 1.10): bump them together
 # (versions.nix).
 { fetchurl, runCommand
-  # virt-launcher/: upstream's virt-launcher running qemu-minimal, preloaded
+  # virt-launcher/: our build of virt-launcher running qemu-minimal, preloaded
   # into containerd on every node (services.k3s.images in ganeti-node.nix).
 , virt-launcher-homelab
 }:

@@ -17,7 +17,8 @@ self: super: {
 
   drbd-reactor = self.callPackage ../../drbd-reactor { };
 
-  # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU).
+  # KubeVirt's virt-launcher image running qemu-minimal (the Ganeti QEMU),
+  # without a base image.
   virt-launcher-homelab = self.callPackage ../../virt-launcher { };
 
   # LINSTOR controller/satellite image for Piraeus, without a base image.
