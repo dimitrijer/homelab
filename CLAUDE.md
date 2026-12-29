@@ -716,8 +716,9 @@ output it ends up with (built here or there) to `nix-cache`.
   `nix-daemon --stdio`. `big-parallel` is a mandatory feature in
   `nix-client/machines`, so only derivations with `requiredSystemFeatures =
   [ "big-parallel" ]` go there (qemu, ganeti, OVMF, kubevirt-virt-launcher):
-  a node core (i5-6500T) is half as fast as skiff's, all four together about
-  1.35x skiff. Tag other heavy packages the same way.
+  a node core (i5-6500T) is half as fast as skiff's. Offloading frees skiff
+  but is slower: ganeti 8.5 min on mackinaw vs 5.6 on skiff, qemu ~26 vs 9.5
+  (2026-12). Tag other heavy packages the same way.
 - **`nix-builder`** (image, no instance at the moment): stateless `ssh-ng`
   builder VM, user `nixbuild`. `netboot-http.rwStoreOnDisk` puts the store's
   overlay upper layer on `/var/lib/netboot-rw-store` (wiped every boot)
