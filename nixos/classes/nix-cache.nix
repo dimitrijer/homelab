@@ -22,10 +22,8 @@ in
     enable = true;
     ensureDatabases = [ "atticd" ];
     ensureUsers = [{ name = "atticd"; ensureDBOwnership = true; }];
-    # attic commits every statement on its own (~4 per 64 KiB chunk), and on
-    # DRBD each commit's fsync waits for the peer's disk too. Under a push the
-    # whole pool queues on WAL flushes and lookups time out. Without the
-    # synchronous flush a crash can lose the last fraction of a second of
+    # attic commits every statement on its own, and on DRBD each commit's
+    # fsync waits for the peer's disk too. Without the synchronous flush a crash can lose the last fraction of a second of
     # commits (never corrupts), which for a cache only means re-uploading.
     settings.synchronous_commit = "off";
   };
@@ -34,8 +32,6 @@ in
   # module's default), i.e. on the var LV.
   services.atticd = {
     enable = true;
-    # Patched for a configurable DB pool size, see nix/overlays/homelab.nix.
-    package = pkgs.attic-server-homelab;
     # ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=...
     environmentFile = config.age.secrets.atticd-env.path;
     settings = {
@@ -45,9 +41,19 @@ in
       # its own name and would connect as "anonymous". It goes in the query
       # string because `atticd@/` (user with empty host) is not a valid URL.
       database.url = "postgresql:///atticd?host=/run/postgresql&user=atticd";
-      # PostgreSQL allows 100 connections by default.
-      database.max-connections = 32;
       api-endpoint = "https://nix-cache.homelab.tel/";
+      # No chunking (new uploads only; chunked NARs stay readable). The
+      # module's default splits every NAR into ~64 KiB chunks, each costing
+      # several database commits: a 3 GB compiler became 44725 chunks, and
+      # pushes starved lookups of DB connections (HTTP 500). Chunking only
+      # buys deduplication, which this cache does not need. The other sizes
+      # are required by the config format but unused.
+      chunking = {
+        nar-size-threshold = 0;
+        min-size = 16384;
+        avg-size = 65536;
+        max-size = 262144;
+      };
       garbage-collection = {
         interval = "12 hours";
         # Drop paths nobody has pulled for this long.
