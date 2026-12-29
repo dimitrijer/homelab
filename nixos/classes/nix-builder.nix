@@ -52,10 +52,12 @@ in
     # copied back to the client (and from there pushed to nix-cache).
     min-free = 3 * 1024 * 1024 * 1024;
     max-free = 8 * 1024 * 1024 * 1024;
-    # Same as the workstations (setup-nix-cache-client.sh): an unreachable or
-    # failing nix-cache makes Nix skip it instead of failing the build.
+    # Same as the workstations (nix-client/setup.sh): an unreachable or
+    # failing nix-cache makes Nix skip it instead of failing the build. The
+    # timeout applies to cache.nixos.org too, where giving up early means
+    # building from source.
     fallback = true;
-    connect-timeout = 1;
+    connect-timeout = 5;
     download-attempts = 2;
     narinfo-cache-negative-ttl = 300;
   } // lib.optionalAttrs (cachePublicKey != "") {

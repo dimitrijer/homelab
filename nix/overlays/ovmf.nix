@@ -8,11 +8,14 @@
 # prompts with no timeout. nixpkgs' OVMFFull (SMM required) still builds it
 # fine. Secure Boot still works; keys have to be enrolled per VM.
 self: super: {
-  OVMF-nosmm = super.OVMF.override {
+  OVMF-nosmm = (super.OVMF.override {
     secureBoot = true;
     tpmSupport = true;
     tlsSupport = true;
     httpSupport = true;
     systemManagementModeRequired = false;
+  }).overrideAttrs {
+    # Offloaded to the remote builders (nix-client/setup.sh).
+    requiredSystemFeatures = [ "big-parallel" ];
   };
 }

@@ -1,0 +1,13 @@
+[Unit]
+Description=Push locally built Nix store paths to nix-cache.homelab.tel
+Wants=network-online.target
+After=network-online.target
+# Started by the hook after every build, often many times a second.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/attic-push
+Environment=XDG_CONFIG_HOME=/etc/nix/attic
+Environment=PATH=/nix/var/nix/profiles/attic-client/bin:/nix/var/nix/profiles/default/bin:/usr/bin
+Nice=10

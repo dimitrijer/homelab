@@ -129,6 +129,9 @@ rec {
     hash = "sha256-LhJ1mAnO8qGSJ9ldsgScPDpNzC69q7ZVDMt/y0D2238=";
   };
 
+  # Offloaded to the remote builders (nix-client/setup.sh).
+  requiredSystemFeatures = [ "big-parallel" ];
+
   nativeBuildInputs = [
     autoreconfHook
     makeWrapper

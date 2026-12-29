@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Upload everything queued by attic-push-hook to the homelab Attic cache.
+# Queue entries are removed only once uploaded; attic-push.timer retries the
+# rest. Paths already in the cache, or on cache.nixos.org, are skipped by attic.
+#
+# Skips netboot squashfs stores and initrds: large, already compressed, and
+# cheap to rebuild. attic pushes whole closures, so a path is skipped when
+# anything in its closure is one of them, a netbuild-* output (contains copies
+# of both) or a NixOS system toplevel (references the initrd). That also covers
+# e.g. deploy scripts, which reference their netbuild.
+#
+# Installed by nix-client/setup.sh in the homelab repo.
+
+set -euo pipefail
+shopt -s nullglob
+
+queue=${ATTIC_PUSH_QUEUE:-/var/spool/attic-push}
+
+while entries=("$queue"/*) && [[ ${#entries[@]} -gt 0 ]]; do
+  paths=()
+  for path in $(cat "${entries[@]}" | tr ' ' '\n' | sort -u); do
+    # Fails for paths garbage-collected since they were built.
+    closure=$(nix-store -qR "$path" 2>/dev/null) || continue
+    grep -qE -- '-squashfs\.img$|-initrd-|-initrd$|-netbuild-|-nixos-system-' <<<"$closure" && continue
+    paths+=("$path")
+  done
+  if [[ ${#paths[@]} -gt 0 ]]; then
+    printf '%s\n' "${paths[@]}" | attic push --jobs 2 --stdin homelab
+  fi
+  rm -f -- "${entries[@]}"
+done

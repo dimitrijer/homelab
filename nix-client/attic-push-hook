@@ -1,0 +1,13 @@
+#!/bin/sh
+# Nix post-build-hook: queue freshly built paths for attic-push.service, which
+# uploads them to the homelab Attic cache in the background. Never fails: Nix
+# stops building when its hook does.
+#
+# Installed by nix-client/setup.sh in the homelab repo.
+
+queue=/var/spool/attic-push
+name="$(date +%s%N)-$$"
+# Written under a dot name first, so that the service never reads half a file.
+printf '%s\n' "$OUT_PATHS" >"$queue/.$name" && mv "$queue/.$name" "$queue/$name"
+systemctl start --no-block attic-push.service
+exit 0

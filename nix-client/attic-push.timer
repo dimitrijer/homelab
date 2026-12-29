@@ -1,0 +1,9 @@
+[Unit]
+Description=Retry failed pushes to nix-cache.homelab.tel
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target

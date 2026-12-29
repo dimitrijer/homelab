@@ -1,0 +1,6 @@
+# Homelab remote builders. Installed by nix-client/setup.sh in the homelab repo.
+# URI, system, SSH key, max jobs, speed, supported features, mandatory
+# features, SSH host key (base64). `big-parallel` is mandatory: only
+# derivations that require it are sent, as a node core is half as fast as a
+# workstation's.
+ssh-ng://nixbuild@mackinaw.homelab.tel x86_64-linux /root/.ssh/nixbuild 1 1 big-parallel,benchmark big-parallel c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSU9tUUJiNjJ4TCtuaEJ1OXFVSndaRG04Ti80TG0zbGF0ckMwL2g3eEM2aDYgcm9vdEBtYWNraW5hdw==

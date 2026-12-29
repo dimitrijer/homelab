@@ -259,8 +259,6 @@ self: super: {
 │   └── secrets/
 │       ├── secrets.nix       # Agenix secrets configuration
 │       └── rekey.sh          # Re-encrypt secrets for all host keys
-├── attic/
-│   └── attic-server-max-connections.patch  # configurable DB pool (attic-server-homelab)
 ├── drbd-reactor/
 │   └── default.nix            # drbd-reactor (LINBIT, Rust), not in nixpkgs
 ├── virt-launcher/
@@ -270,6 +268,7 @@ self: super: {
 │   └── test.nix, test.sh      # podman checks, live migration between two images
 ├── piraeus-server/
 │   └── default.nix            # LINSTOR image for Piraeus, all Nix (no base image)
+├── nix-client/                # nix-cache client and remote builder setup (workstations)
 ├── virtctl/
 │   └── default.nix            # virtctl release binary at the KubeVirt version
 ├── cluster-verify/            # k3s health check, `linstor` kubectl wrapper
@@ -687,28 +686,44 @@ gnt-instance modify -B minmem=2g,maxmem=2g <instance>
 
 ## Nix Binary Cache and Remote Builders
 
+skiff schedules builds, sends the heavy ones to mackinaw, and pushes every
+output it ends up with (built here or there) to `nix-cache`.
+
 - **`nix-cache`** (one VM): Attic at `https://nix-cache.homelab.tel`, cache
   name `homelab`. Metadata (including the cache's signing keypair) in a
-  local PostgreSQL (`atticd` database), chunk storage in `/var/lib/atticd`,
-  both on the var LV. Upstream atticd hard-codes a 10-connection DB pool;
-  concurrent pushes (each NAR runs up to 10 chunk writes at once) exhaust
-  it and lookups fail with HTTP 500 after 30s; `pkgs.attic-server-homelab` patches in
-  `database.max-connections` (set to 32). Workstation hooks also serialise
-  their pushes (`flock`, `attic push --jobs 2`). PostgreSQL runs with
-  `synchronous_commit = off`: attic commits every statement separately, and
-  with synchronous fsyncs on DRBD the pool queued on WAL flushes.
-  Attic skips paths already on cache.nixos.org, so it only stores custom
-  builds; paths not pulled for 3 months are GC'd. The JWT signing secret is
-  `nixos/secrets/atticd-env.age` (`ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=...`).
-- **`nix-builder`** (one image, fungible instances `nix-builder1`,
-  `nix-builder2`, ...; DRBD like every other VM): stateless `ssh-ng`
-  builders, user `nixbuild`. `netboot-http.rwStoreOnDisk` puts the store's
+  local PostgreSQL (`atticd` database), storage in `/var/lib/atticd`,
+  both on the var LV. Attic skips paths already on cache.nixos.org, so it
+  only stores custom builds; paths not pulled for 3 months are GC'd. The JWT
+  signing secret is `nixos/secrets/atticd-env.age`
+  (`ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64=...`).
+  - Chunking is off (`chunking.nar-size-threshold = 0`). The module's
+    default cuts NARs into ~64 KiB chunks with several commits each (44725
+    chunks for one 3 GB compiler); pushes exhausted the DB pool and lookups
+    failed with HTTP 500 after 30s. Without chunks the stock pool of 10
+    connections (hard-coded upstream) is enough. PostgreSQL runs with
+    `synchronous_commit = off`: attic commits every statement separately.
+  - Alternatives (surveyed 2026-12): Celler, the active Attic fork, is the
+    natural successor (own client, not in nixpkgs yet). niks3 needs S3 and
+    PostgreSQL, harmonia and nix-serve-ng serve a persistent `/nix/store`
+    (netboot images have none), ncps is mainly a pull-through proxy.
+- **Workstation setup** (`nix-client/`): `sudo nix-client/setup.sh cache
+  builders` enables both parts, leaving one out disables it. It adds
+  `!include`s to `/etc/nix/nix.conf`. The post-build-hook only queues paths
+  in `/var/spool/attic-push`; `attic-push.service` uploads them and
+  `attic-push.timer` retries what failed (`journalctl -u attic-push`).
+- **Builder: mackinaw** (Arch VM, 4 vCPUs, 24 GiB, persistent store), set up
+  with `nix-client/setup-builder.sh`; user `nixbuild`, restricted to
+  `nix-daemon --stdio`. `big-parallel` is a mandatory feature in
+  `nix-client/machines`, so only derivations with `requiredSystemFeatures =
+  [ "big-parallel" ]` go there (qemu, ganeti, OVMF, kubevirt-virt-launcher):
+  a node core (i5-6500T) is half as fast as skiff's, all four together about
+  1.35x skiff. Tag other heavy packages the same way.
+- **`nix-builder`** (image, no instance at the moment): stateless `ssh-ng`
+  builder VM, user `nixbuild`. `netboot-http.rwStoreOnDisk` puts the store's
   overlay upper layer on `/var/lib/netboot-rw-store` (wiped every boot)
-  instead of tmpfs, and `build-dir` is `/var/lib/nix-build`. Builders do not
-  push to the cache: outputs are copied back to the client, whose
-  `post-build-hook` pushes them.
-- Client keys (`clientKeys`) and the cache public key (`cachePublicKey`) are
-  set at the top of `nixos/classes/nix-builder.nix`.
+  instead of tmpfs, and `build-dir` is `/var/lib/nix-build`. Client keys
+  (`clientKeys`) and the cache public key (`cachePublicKey`) are set at the
+  top of `nixos/classes/nix-builder.nix`.
 
 ## Secrets Management
 

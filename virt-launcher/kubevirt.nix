@@ -12,6 +12,9 @@ buildGoModule {
   pname = "kubevirt-virt-launcher";
   version = lib.removePrefix "v" gitVersion;
 
+  # Offloaded to the remote builders (nix-client/setup.sh).
+  requiredSystemFeatures = [ "big-parallel" ];
+
   src = fetchFromGitHub {
     owner = "kubevirt";
     repo = "kubevirt";
